@@ -170,6 +170,79 @@
     return n;
   };
 
+
+  // ---------- Happy Scale-style progress ----------
+  /** The goal split into `count` equal milestones from the start weight down to the goal (Happy Scale uses 10). */
+  L.milestones = function (startLb, goalLb, trendLb, count) {
+    var a = L.num(startLb), g = L.num(goalLb), t = L.num(trendLb), n = count || 10;
+    if (a === null || g === null || t === null || g >= a) return null;
+    var step = (a - g) / n, list = [];
+    for (var i = 1; i <= n; i++) list.push(L.round(a - step * i, 1));
+    list[n - 1] = g;
+    var done = list.filter(function (x) { return t <= x + 1e-9; }).length;
+    var next = done < n ? list[done] : null, prev = done ? list[done - 1] : a;
+    return {
+      list: list, size: L.round(step, 1), done: done, current: Math.min(done + 1, n), total: n, next: next,
+      toNext: next === null ? 0 : L.round(Math.max(0, t - next), 1),
+      progress: next === null ? 1 : Math.max(0, Math.min(1, (prev - t) / (prev - next))),
+      overall: Math.max(0, Math.min(1, (a - t) / (a - g))), toGoal: L.round(Math.max(0, t - g), 1), lost: L.round(a - t, 1)
+    };
+  };
+  /** Lowest single weigh-in in the last 10 days (Happy Scale's "10-day best"). */
+  L.tenDayBest = function (entries, today) {
+    var from = L.addDays(today, -9), best = null;
+    L.dailyLowest(entries).forEach(function (e) { if (e.date >= from && e.date <= today && (best === null || e.lb < best.lb)) best = e; });
+    return best;
+  };
+  /** Rates in lb lost per week: commitment (set by the user), current (last 3 weeks of trend), overall (since the start). */
+  L.rates = function (series, commitment, pace) {
+    var overall = null;
+    if (series.length >= 2) { var d = L.diffDays(series[0].date, series[series.length - 1].date); if (d >= 7) overall = (series[0].trend - series[series.length - 1].trend) / (d / 7); }
+    return { commitment: L.num(commitment), current: pace === undefined ? null : pace, overall: overall };
+  };
+  /** Date the trend reaches `targetLb` at `rate` lb/week, or null if it never will. */
+  L.dateAt = function (fromLb, targetLb, rate, today) {
+    if (rate === null || rate === undefined || !(rate > 0) || fromLb <= targetLb) return null;
+    var days = Math.ceil((fromLb - targetLb) / (rate / 7));
+    return days < 3650 ? L.addDays(today, days) : null;
+  };
+
+  // ---------- sleep patterns ----------
+  function minsIn(iso, tz) { var hm = L.clockIn(new Date(iso), tz).split(":"); return +hm[0] * 60 + +hm[1]; }
+  function median(a) { if (!a.length) return null; var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+  function sd(a) { if (a.length < 2) return null; var m = a.reduce(function (x, y) { return x + y; }, 0) / a.length; return Math.sqrt(a.reduce(function (x, y) { return x + (y - m) * (y - m); }, 0) / (a.length - 1)); }
+  /** "HH:MM" (24h) from minutes after midnight, wrapping. */
+  L.clockFromMins = function (m) { m = ((Math.round(m) % 1440) + 1440) % 1440; return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + (m % 60)).slice(-2); };
+  /**
+   * Patterns from the last `days` nights: usual bedtime and wake time, how regular bedtime is, weekday vs weekend sleep,
+   * sleep debt, and a suggested bedtime tonight (usual wake time minus need, earlier when in debt).
+   */
+  L.sleepPatterns = function (rows, tz, needH, today, days) {
+    days = days || 14; var need = L.num(needH) || 8, from = L.addDays(today, -(days - 1));
+    var nights = (rows || []).filter(function (s) { return s.end_at && L.sleepHours(s) !== null && L.sleepHours(s) >= 3; })
+      .map(function (s) { return { s: s, wake: L.dateIn(new Date(s.end_at), tz), h: L.sleepHours(s) }; })
+      .filter(function (n) { return n.wake >= from && n.wake <= today; });
+    var out = { nights: nights.length, need: need, ready: nights.length >= 5 };
+    if (!nights.length) return out;
+    // bedtimes as minutes after noon so 11 PM and 1 AM sort correctly
+    var beds = nights.map(function (n) { var m = minsIn(n.s.start_at, tz); return m < 720 ? m + 720 : m - 720; });
+    var wakes = nights.map(function (n) { return minsIn(n.s.end_at, tz); });
+    out.bedtime = L.clockFromMins(median(beds) + 720); out.wake = L.clockFromMins(median(wakes));
+    out.bedSpread = sd(beds) === null ? null : Math.round(sd(beds));
+    out.avg = L.average(nights.map(function (n) { return n.h; }));
+    var byDay = L.sleepByDay(nights.map(function (n) { return n.s; }), tz);
+    out.debt = Math.max(0, byDay.reduce(function (a, d) { return a + (need - d.hours); }, 0));
+    var wk = [], we = [];
+    nights.forEach(function (n) { var dow = new Date(L.dayNumber(n.wake) * 86400000).getUTCDay(); (dow === 0 || dow === 6 ? we : wk).push(n.h); });
+    out.weekday = L.average(wk); out.weekend = L.average(we);
+    out.consistency = out.bedSpread === null ? null : out.bedSpread <= 30 ? "steady" : out.bedSpread <= 60 ? "a bit irregular" : "irregular";
+    var extra = Math.min(60, out.debt > 5 ? 45 : out.debt > 2 ? 30 : 0);
+    out.extraMin = extra;
+    out.suggestBed = L.clockFromMins(median(wakes) - need * 60 - extra);
+    out.windDown = L.clockFromMins(median(wakes) - need * 60 - extra - 45);
+    return out;
+  };
+
   L.TEMPLATES = {
     Push: ["Bench press", "Incline dumbbell press", "Overhead press", "Lateral raise", "Triceps pushdown"],
     Pull: ["Lat pulldown", "Barbell row", "Seated cable row", "Face pull", "Biceps curl"],
