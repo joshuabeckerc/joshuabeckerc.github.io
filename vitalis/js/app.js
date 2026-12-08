@@ -735,6 +735,7 @@
         if (S.authMode === "up") {
           res = await sb.auth.signUp({ email: email, password: password });
           if (res.error) throw res.error;
+          if (res.data.user && res.data.user.identities && res.data.user.identities.length === 0) { err.className = "err"; err.textContent = "That email already has an account. Sign in with it instead."; S.authMode = "in"; return; }
           if (!res.data.session) { err.className = "hint"; err.textContent = "Check your email for a link to confirm your account, then sign in here."; S.authMode = "in"; }
         } else {
           res = await sb.auth.signInWithPassword({ email: email, password: password });
