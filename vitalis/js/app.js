@@ -5,7 +5,7 @@
   var C = window.APP_CONFIG, L = window.L;
   var sb = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
   var TABLES = ["weights", "foods", "food_log", "sleep_log", "sets", "cardio"];
-  var S = { user: null, profile: null, rows: {}, foodDate: null, wRange: "90D", wMode: "trend", openMeal: null, addMeal: null, progEx: null, authMode: "in", booted: false };
+  var S = { user: null, profile: null, rows: {}, foodDate: null, wRange: "90D", wMode: "trend", openMeal: null, addMeal: null, progEx: null, authMode: localStorage.getItem("steady:seen") ? "in" : "welcome", booted: false };
   TABLES.forEach(function (t) { S.rows[t] = []; });
 
   // ---------- helpers ----------
@@ -138,6 +138,10 @@
 
   // ---------- icons ----------
   var I = {
+    flame: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-5 1-8z"/>',
+    bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    drop: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
+    grain: '<path d="M12 21V8M12 8c-3 0-4-2-4-5 3 0 4 2 4 5zm0 0c3 0 4-2 4-5-3 0-4 2-4 5zm0 5c-3 0-4-2-4-5 3 0 4 2 4 5zm0 0c3 0 4-2 4-5-3 0-4 2-4 5z"/>',
     home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
     food: '<path d="M7 3v8a2 2 0 0 0 4 0V3M9 11v10M17 3c-2 2-2 6 0 8v10"/>',
     train: '<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>',
@@ -237,38 +241,141 @@
   }
 
   function vAuth() {
-    var up = S.authMode === "up";
-    return '<div class="brand"><img class="logo" src="icon.svg" alt=""><h1>' + esc(C.name) + "</h1><p>Weight, workouts, food and sleep in one place.<br>Read the trend, not the day.</p></div>" +
-      '<form class="sheet f" data-form="auth"><h3>' + (up ? "Create your account" : "Sign in") + "</h3>" +
+    return '<div class="brand"><img class="logo" src="icon.svg" alt=""><h1>Welcome back</h1><p>Sign in to ' + esc(C.name) + ".</p></div>" +
+      '<form class="sheet f" data-form="auth">' +
       '<label class="fl">Email<input name="email" type="email" autocomplete="email" required></label>' +
-      '<label class="fl">Password<input name="password" type="password" minlength="6" autocomplete="' + (up ? "new-password" : "current-password") + '" required></label>' +
-      '<div class="err" id="authErr"></div><button class="btn fill wide" type="submit">' + (up ? "Create account" : "Sign in") + "</button>" +
-      '<button class="btn ghost" type="button" data-act="authMode">' + (up ? "Have an account? Sign in" : "New here? Create an account") + "</button></form>";
+      '<label class="fl">Password<input name="password" type="password" minlength="6" autocomplete="current-password" required></label>' +
+      '<div class="err" id="authErr"></div><button class="btn fill wide" type="submit">Sign in</button>' +
+      '<button class="btn ghost" type="button" data-act="authMode" data-v="welcome">New here? Get started</button></form>';
   }
 
+  // ---- Onboarding: one question per screen, like MacroFactor / MyFitnessPal, then a plan you can adjust ----
+  function obState() {
+    if (!S.ob) { try { S.ob = JSON.parse(localStorage.getItem(obKey()) || "null"); } catch (e) { S.ob = null; } }
+    if (!S.ob) S.ob = { i: 0, a: {} };
+    return S.ob;
+  }
+  function obKey() { return S.user ? k("ob") : "steady:ob:guest"; }
+  function obSave() { localStorage.setItem(obKey(), JSON.stringify(S.ob)); }
+  function obSteps(a) {
+    var s = ["welcome", "name", "sex", "age", "height", "weight", "activity", "goal"];
+    if (a.goal !== "maintain") s.push("goalLb", "pace");
+    return s.concat(S.user ? ["sleep", "plan"] : ["sleep", "plan", "account"]);
+  }
+  function obPlan(a) { return L.planTargets({ sex: a.sex, age: a.age, heightIn: a.heightIn, lb: a.lb, activity: a.activity, goal: a.goal, goalLb: a.goalLb, rate: a.rate }); }
+  function opt(key, v, title, desc, on) {
+    return '<button class="opt' + (on ? " on" : "") + '" data-act="obPick" data-k="' + key + '" data-v="' + esc(String(v)) + '"><b>' + title + "</b>" + (desc ? "<span>" + desc + "</span>" : "") + "</button>";
+  }
+  function obInput(key, label, a, attrs) {
+    return '<form class="f" data-form="ob" data-k="' + key + '"><input class="big" name="' + key + '" value="' + esc(a[key] === undefined || a[key] === null ? "" : String(a[key])) + '" ' + attrs + ' autofocus>' +
+      '<div class="t2">' + label + '</div><button class="btn fill wide" type="submit">Continue</button></form>';
+  }
+  function finishOnboard(a) {
+    var t = today(), pl = obPlan(a) || {}, adj = a.adj || {}, kcal = adj.kcal || pl.kcal;
+    var tzv = Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York";
+    var need = adj.sleep || (a.sleep === "auto" ? ((L.num(a.age) || 25) < 26 || a.activity === "very" ? 9 : 8) : (L.num(a.sleep) || 8));
+    S.profile = { user_id: S.user.id };
+    putProfile({ display_name: a.display_name, timezone: tzv, goal_lb: a.goal === "maintain" ? null : L.num(a.goalLb), baseline_lb: a.lb, baseline_date: t,
+      kcal_target: kcal, protein_target: adj.protein || pl.protein,
+      carb_target: kcal === pl.kcal ? pl.carbs : Math.round(kcal * 0.4 / 4 / 5) * 5, fat_target: kcal === pl.kcal ? pl.fat : Math.round(kcal * 0.28 / 9 / 5) * 5,
+      sleep_need_h: need, commit_rate: a.goal === "maintain" ? 0 : a.rate, sex: a.sex, birth_year: new Date().getFullYear() - a.age, height_in: a.heightIn, activity: a.activity,
+      onboarded_at: new Date().toISOString() });
+    put("weights", { date: t, lb: a.lb, time: clock(), note: "Starting weight" });
+    localStorage.removeItem(k("ob")); localStorage.removeItem("steady:ob:guest"); localStorage.removeItem("steady:pending"); S.ob = null;
+  }
   function vOnboard() {
-    var p = S.profile || {};
-    return header("Welcome", "", "Four quick numbers and you're in. You can change all of them later.") +
-      '<form class="sheet f" data-form="onboard">' +
-      '<label class="fl">What should we call you?<input name="display_name" required value="' + esc(p.display_name || "") + '" autocomplete="given-name"></label>' +
-      '<div class="f2"><label class="fl">Current weight (lb)<input name="cur" inputmode="decimal" required data-sug></label>' +
-      '<label class="fl">Goal weight (lb)<input name="goal_lb" inputmode="decimal" data-sug placeholder="optional"></label></div>' +
-      '<div class="f2"><label class="fl">Calories / day<input name="kcal_target" inputmode="numeric" required></label>' +
-      '<label class="fl">Protein (g) / day<input name="protein_target" inputmode="numeric" required></label></div>' +
-      '<div class="hint">Filled in from your weight as a starting point, not medical advice. Use your own numbers if you have them.</div>' +
-      '<div class="f2"><label class="fl">Sleep need (hours)<input name="sleep_need_h" inputmode="decimal" value="8"></label>' +
-      '<label class="fl">Time zone<input name="timezone" value="' + esc(Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York") + '"></label></div>' +
-      '<button class="btn fill wide" type="submit">Start tracking</button></form>';
+    var ob = obState(), a = ob.a, steps = obSteps(a), i = Math.min(ob.i, steps.length - 1), step = steps[i];
+    var name = a.display_name ? esc(first(a.display_name)) : "";
+    if (step === "welcome") {
+      return '<div class="ob welcome"><img class="logo" src="icon.svg" alt=""><h1>Welcome to ' + esc(C.name) + "</h1>" +
+        "<p>Weight, food, workouts and sleep in one calm place. We read your trend, not your worst day.</p>" +
+        '<ul class="obList"><li>A few quick questions, about a minute</li><li>We work out your calories, protein and sleep for you</li><li>You can change anything later in Settings</li></ul>' +
+        '<button class="btn fill wide" data-act="obNext">' + (S.user ? "Let\'s set you up" : "Get started") + "</button>" +
+        (S.user ? "" : '<button class="btn ghost wide" data-act="authMode" data-v="in">I already have an account</button>') + "</div>";
+    }
+    var total = steps.length - 1, h = '<div class="ob"><div class="obTop"><button class="obBackBtn" data-act="obBack" aria-label="Back">‹</button>' +
+      '<div class="obseg">' + steps.slice(1).map(function (x, j) { return '<i class="' + (j < i ? "on" : "") + '"></i>'; }).join("") + "</div></div>" +
+      '<div class="obStep">Step ' + i + " of " + total + "</div>";
+    var q = "", sub = "", body = "";
+    if (step === "name") { q = "What should we call you?"; body = obInput("display_name", "First name is fine", a, 'autocomplete="given-name" required'); }
+    else if (step === "sex") { q = "What sex should we use for the calorie math?"; sub = "Men and women burn energy a little differently at rest. That's the only place this is used.";
+      body = opt("sex", "m", "Male", "", a.sex === "m") + opt("sex", "f", "Female", "", a.sex === "f") + opt("sex", "x", "Prefer not to say", "We'll use an average of the two", a.sex === "x"); }
+    else if (step === "age") { q = "How old are you" + (name ? ", " + name : "") + "?"; sub = "Calorie burn and sleep needs both change with age."; body = obInput("age", "Years", a, 'inputmode="numeric" required'); }
+    else if (step === "height") { q = "How tall are you?"; sub = "Height helps estimate what you burn at rest.";
+      var ft = a.heightIn ? Math.floor(a.heightIn / 12) : "", inch = a.heightIn ? Math.round(a.heightIn % 12) : "";
+      body = '<form class="f" data-form="ob" data-k="height"><div class="f2"><label class="fl">Feet<input class="big" name="ft" inputmode="numeric" value="' + ft + '" required autofocus></label>' +
+        '<label class="fl">Inches<input class="big" name="in" inputmode="numeric" value="' + inch + '"></label></div><button class="btn fill wide" type="submit">Continue</button></form>'; }
+    else if (step === "weight") { q = "What do you weigh right now?"; sub = "Morning, after the bathroom, is the most consistent time. A rough number is fine today."; body = obInput("lb", "Pounds", a, 'inputmode="decimal" required'); }
+    else if (step === "activity") { q = "How active is a normal day?"; sub = "Count your job, walking and workouts together.";
+      body = opt("activity", "low", "Mostly sitting", "Desk or classes, under ~5k steps", a.activity === "low") +
+        opt("activity", "light", "Lightly active", "Some walking, 1–3 workouts a week", a.activity === "light") +
+        opt("activity", "active", "Active", "On your feet a lot or 3–5 workouts a week", a.activity === "active") +
+        opt("activity", "very", "Very active", "Physical job or hard training most days", a.activity === "very"); }
+    else if (step === "goal") { q = "What's your goal?";
+      body = opt("goal", "lose", "Lose weight", "", a.goal === "lose") + opt("goal", "maintain", "Stay where I am", "", a.goal === "maintain") + opt("goal", "gain", "Gain weight", "Build muscle or put on size", a.goal === "gain"); }
+    else if (step === "goalLb") { q = "What weight are you aiming for?"; sub = "We split the way there into 10 milestones so progress feels close."; body = obInput("goalLb", "Pounds", a, 'inputmode="decimal" required'); }
+    else if (step === "pace") {
+      var lose = a.goal === "lose", paces = lose ? [[0.5, "Relaxed", "Easiest to stick to. Hardly feels like a diet."], [1, "Steady", "Most people's sweet spot. Recommended."], [1.5, "Faster", "Noticeable hunger. Keep protein high."], [2, "Aggressive", "Hard to keep up. Best for short stretches."]]
+        : [[0.25, "Lean", "Slow gain, mostly muscle if you lift."], [0.5, "Steady", "Recommended for most people."], [1, "Fast", "More fat comes with it."]];
+      q = "How fast do you want to go?"; sub = "Per week. Slower is easier to keep up.";
+      body = paces.map(function (p) {
+        var pl = obPlan(Object.assign({}, a, { rate: p[0] }));
+        return opt("rate", p[0], p[0] + " lb/week · " + p[1], p[2] + (pl ? " About " + fmt(pl.kcal, 0) + " kcal a day" + (pl.weeks ? ", goal in " + pl.weeks + " weeks" : "") + "." : ""), a.rate === p[0]);
+      }).join(""); }
+    else if (step === "sleep") {
+      var rg = L.sleepRange(a.age); q = "How much sleep do you want to aim for?"; sub = "For your age, " + rg[0] + "–" + rg[1] + " hours is the recommended range.";
+      body = opt("sleep", 7, "7 hours", "The minimum for most adults. Fine if you wake up rested without an alarm.", a.sleep === 7) +
+        opt("sleep", 8, "8 hours", "Recommended for most people. Better recovery, mood and focus.", a.sleep === 8) +
+        opt("sleep", 9, "9 hours", "If you train hard, are under 25, or often feel tired in the afternoon.", a.sleep === 9) +
+        opt("sleep", "auto", "Not sure, pick for me", "We'll choose from your age and activity, then adjust as you log nights.", a.sleep === "auto"); }
+    else if (step === "plan") {
+      var pl = obPlan(a), need = a.sleep === "auto" ? ((L.num(a.age) || 25) < 26 || a.activity === "very" ? 9 : 8) : (L.num(a.sleep) || 8);
+      q = (name ? name + ", here's" : "Here's") + " your plan";
+      if (!pl) { body = '<div class="empty">Something\'s missing. Go back and check your answers.</div>'; }
+      else {
+        var gDate = pl.weeks ? new Date(Date.now() + pl.weeks * 7 * 864e5).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
+        var why = a.goal === "maintain" ? "That's about what you burn in a day, so your weight stays steady." :
+          "You burn about " + fmt(pl.maintenance, 0) + " a day. Eating " + fmt(Math.abs(pl.maintenance - pl.kcal), 0) + " " + (a.goal === "gain" ? "more" : "less") + " a day " + (a.goal === "gain" ? "gains" : "loses") + " about " + a.rate + " lb a week" + (gDate ? ", reaching " + fmt(L.num(a.goalLb)) + " lb around " + gDate : "") + ".";
+        body = '<form class="f" data-form="onboard"><div class="sheet center"><div class="lab">Daily calories</div><div class="big">' + fmt(pl.kcal, 0) + '</div><div class="t2">' + why + "</div>" +
+          (pl.floored ? '<div class="t2 warn">We kept you at a safe minimum, so it may go a bit slower than that pace.</div>' : "") +
+          '<div class="hs3 obMacros"><div><div class="lab">Protein</div><div class="v">' + pl.protein + ' g</div></div><div><div class="lab">Carbs</div><div class="v">' + pl.carbs + ' g</div></div><div><div class="lab">Fat</div><div class="v">' + pl.fat + " g</div></div></div>" +
+          '<div class="row sp obSleep"><span class="t2">Sleep goal</span><b>' + need + " hours a night</b></div></div>" +
+          '<details class="sheet"><summary>Adjust the numbers</summary><div class="f2" style="margin-top:10px"><label class="fl">Calories<input name="kcal_target" inputmode="numeric" value="' + pl.kcal + '"></label>' +
+          '<label class="fl">Protein (g)<input name="protein_target" inputmode="numeric" value="' + pl.protein + '"></label></div>' +
+          '<label class="fl">Sleep (hours)<input name="sleep_need_h" inputmode="decimal" value="' + need + '"></label></details>' +
+          '<div class="hint">An estimate to start from, not medical advice. ' + esc(C.name) + " gets more accurate as you log.</div>" +
+          '<button class="btn fill wide" type="submit">' + (S.user ? "Start tracking" : "Looks good") + "</button></form>";
+      }
+    }
+    else if (step === "account") {
+      q = "Save your plan"; sub = "Create your account so your progress is saved on every device.";
+      body = '<form class="sheet f" data-form="obAccount"><label class="fl">First name<input name="name" value="' + esc(a.display_name || "") + '" autocomplete="given-name" required></label>' +
+        '<label class="fl">Email<input name="email" type="email" autocomplete="email" required></label>' +
+        '<label class="fl">Password<input name="password" type="password" minlength="6" autocomplete="new-password" required></label>' +
+        '<label class="fl">Confirm password<input name="password2" type="password" minlength="6" autocomplete="new-password" required></label>' +
+        '<div class="err" id="authErr"></div><button class="btn fill wide" type="submit">Create account</button></form>';
+    }
+    return h + "<h2 class=\"obQ\">" + q + "</h2>" + (sub ? '<p class="t2 obSub">' + sub + "</p>" : "") + '<div class="obBody">' + body + "</div></div>";
   }
 
-  function weekStrip(t) {
+  function weekStrip(t, sel) {
     var logged = {}; loggedDates().forEach(function (d) { logged[d] = 1; });
     var h = '<div class="week">';
     for (var i = 6; i >= 0; i--) {
       var d = L.addDays(t, -i), wd = new Date(L.dayNumber(d) * 864e5).toLocaleDateString("en-US", { weekday: "narrow", timeZone: "UTC" });
-      h += '<div><div class="d">' + wd + '</div><div class="c' + (logged[d] ? " done" : "") + (d === t ? " today" : "") + '">' + (logged[d] ? svg("check") : "") + "</div></div>";
+      h += '<button class="wday' + (d === sel ? " sel" : "") + '" data-act="pickDay" data-d="' + d + '"><div class="d">' + wd + '</div><div class="c' + (logged[d] ? " done" : "") + (d === t ? " today" : "") + '">' + (logged[d] ? svg("check") : d.slice(8).replace(/^0/, "")) + "</div></button>";
     }
     return h + "</div>";
+  }
+  function pill(href, color, pct, ic, label, value) {
+    return '<a class="pill" href="' + href + '" style="--c:' + color + ";--p:" + Math.round(Math.max(0, Math.min(1, pct || 0)) * 100) + '%"><span class="pi">' + svg(ic) + '</span><span class="pt"><span>' + label + "</span><b>" + value + "</b></span></a>";
+  }
+  function habitGrid(title, days, t, href) {
+    var set = {}, week = 0; days.forEach(function (d) { set[d] = 1; });
+    for (var j = 0; j < 7; j++) if (set[L.addDays(t, -j)]) week++;
+    var cells = "";
+    for (var i = 29; i >= 0; i--) { var d = L.addDays(t, -i); cells += '<i class="' + (set[d] ? "on" : "") + (d === t ? " now" : "") + '"></i>'; }
+    return '<a class="habit" href="' + href + '"><div class="hh">' + title + '</div><div class="hs">Last 30 days</div><div class="hgrid">' + cells + '</div><div class="hf"><b>' + week + "/7</b> this week " + svg("chevR", "chev") + "</div></a>";
   }
   function calorieCard(p, tot, compact) {
     var target = L.num(p.kcal_target) || 0, left = target - tot.kcal;
@@ -282,20 +389,33 @@
   }
 
   function vHome() {
-    var p = S.profile, t = today(), ws = weightStats(), rows = foodOn(t), tot = L.dayTotals(rows);
-    var streak = L.streak(loggedDates(), t), ses = sessions()[0], open = openSleep();
-    var night = L.sleepByDay(S.rows.sleep_log, tz()).filter(function (n) { return n.date === t; })[0];
-    var h = header("Today", (streak ? '<span class="chip">' + streak + "-day streak</span>" : "") + '<a class="chip" href="#/settings" aria-label="Settings">' + esc(first(p.display_name)) + "</a>");
-    h += weekStrip(t) + calorieCard(p, tot);
-    h += '<div class="sheet"><div class="cardHead"><h3>Diary</h3><a class="t2" href="#/food">open food log</a></div><div class="list">' + MEALS.map(function (m) {
+    var p = S.profile, t = today(), d = S.foodDate || t, ws = weightStats(), rows = foodOn(d), tot = L.dayTotals(rows);
+    var streak = L.streak(loggedDates(), t), open = openSleep();
+    var night = L.sleepByDay(S.rows.sleep_log, tz()).filter(function (n) { return n.date === d; })[0];
+    var kt = L.num(p.kcal_target) || 0, left = kt - tot.kcal, need = L.num(p.sleep_need_h) || 8;
+    var wkSets = {}; S.rows.sets.forEach(function (x) { if (x.date > L.addDays(t, -7)) wkSets[x.date] = 1; });
+    var nW = Object.keys(wkSets).length, wDay = S.rows.weights.filter(function (w) { return w.date === d; })[0];
+    var title = d === t ? "Today" : L.dayLabel(d);
+    var h = '<div class="hd home"><div><div class="kick">' + esc(new Date(L.dayNumber(d) * 864e5).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })) + '</div><h2>' + esc(title) + '</h2></div><div class="row">' +
+      (d !== t ? '<button class="chip" data-act="pickDay" data-d="' + t + '">Back to today</button>' : "") + '<a class="avatar" href="#/settings" aria-label="Settings">' + esc(first(p.display_name).charAt(0).toUpperCase()) + "</a></div></div>";
+    h += weekStrip(t, d);
+    h += '<div class="homeHero"><a class="heroRing" href="#/food">' + ring(kt ? tot.kcal / kt : 0, 168, 10, left < 0 ? "var(--warm)" : "var(--accent)", '<div class="big">' + fmt(Math.abs(left), 0) + '</div><div class="lab">' + (left >= 0 ? "kcal left" : "kcal over") + "</div>") + '</a><div class="pills">' +
+      pill("#/food", "var(--protein)", L.num(p.protein_target) ? tot.p / L.num(p.protein_target) : 0, "bolt", "Protein", fmt(tot.p, 0) + "<small> / " + fmt(L.num(p.protein_target) || 0, 0) + " g</small>") +
+      pill("#/weight", "var(--trend)", 1, "scale", "Weight", wDay ? fmt(L.num(wDay.lb)) + "<small> lb</small>" : ws.trendLb !== null ? fmt(ws.trendLb) + "<small> lb</small>" : "–") +
+      pill("#/sleep", "var(--sleep)", night ? night.hours / need : 0, "moon", "Sleep", open ? "Asleep" : night ? L.fmtHours(night.hours) : "–") + "</div></div>";
+    h += '<div class="pills two">' +
+      pill("#/food", "var(--carbs)", L.num(p.carb_target) ? tot.c / L.num(p.carb_target) : 0, "grain", "Carbs", fmt(tot.c, 0) + "<small> / " + fmt(L.num(p.carb_target) || 0, 0) + " g</small>") +
+      pill("#/food", "var(--fat)", L.num(p.fat_target) ? tot.f / L.num(p.fat_target) : 0, "drop", "Fat", fmt(tot.f, 0) + "<small> / " + fmt(L.num(p.fat_target) || 0, 0) + " g</small>") +
+      pill("#/train", "var(--fat)", nW / 4, "dumbbell", "Workouts", nW + "<small> this week</small>") +
+      pill("#/home", "var(--warm)", Math.min(1, streak / 30), "flame", "Streak", streak + "<small> days</small>") + "</div>";
+    h += '<div class="actions"><a class="btn fill" href="#/food/add">+ Log food</a><a class="btn" href="#/train">Start workout</a>' +
+      (open ? '<button class="btn" data-act="wake">I\'m awake</button>' : '<button class="btn" data-act="logWeight">Weigh in</button>') + "</div>";
+    h += '<div class="sheet"><div class="cardHead"><h3>' + (d === t ? "Today's food" : "Food") + '</h3><a class="link" href="#/food">See all</a></div><div class="list">' + MEALS.map(function (m) {
       var mr = rows.filter(function (r) { return (MEALS.indexOf(r.meal) >= 0 ? r.meal : "Snack") === m; }), mt = L.dayTotals(mr);
-      return '<div class="row">' + icon(MEAL_IC[m][0], mr.length ? MEAL_IC[m][1] : "c2") + '<div class="grow"><div class="t1">' + m + '</div><div class="t2">' + (mr.length ? mealSummary(mr) + "<br>" + fmt(mt.kcal, 0) + " kcal · " + fmt(mt.p, 0) + " g protein" : "Nothing yet") + '</div></div><a class="btn sm" href="#/food/add?meal=' + m + '">Add</a></div>';
+      return '<a class="row" href="#/food/add?meal=' + m + '">' + icon(MEAL_IC[m][0], mr.length ? MEAL_IC[m][1] : "c2") + '<div class="grow"><div class="t1">' + m + '</div>' + (mr.length ? '<div class="t2">' + mealSummary(mr) + "</div>" : "") + '</div><div class="kc">' + (mr.length ? fmt(mt.kcal, 0) : '<span class="plus">+</span>') + "</div></a>";
     }).join("") + "</div></div>";
-    h += '<div class="sheet"><div class="list">' +
-      '<a class="row" href="#/weight">' + icon("scale", "c2") + '<div class="grow"><div class="t1">Weight</div><div class="t2">' + (ws.trendLb !== null ? "Trend " + fmt(ws.trendLb) + " lb" + (ws.pacePerWeek !== null && ws.daysUsed >= 7 ? " · " + (ws.pacePerWeek >= 0 ? fmt(ws.pacePerWeek, 2) + " lb/week down" : fmt(-ws.pacePerWeek, 2) + " lb/week up") : "") : "No weigh-ins yet") + "</div></div>" + svg("chevR", "chev") + "</a>" +
-      '<a class="row" href="#/train">' + icon("dumbbell", "c3") + '<div class="grow"><div class="t1">Training</div><div class="t2">' + (ses ? esc(prettyDate(ses.date)) + " · " + esc(ses.workout) + " · " + ses.sets.length + " sets" : "No workouts yet") + "</div></div>" + svg("chevR", "chev") + "</a>" +
-      '<div class="row">' + icon("moon", "c4") + '<a class="grow" href="#/sleep"><div class="t1">Sleep</div><div class="t2">' + (open ? "Asleep since " + esc(timeLabel(open.start_at)) : night ? L.fmtHours(night.hours) + " last night" : "Nothing logged for last night") + "</div></a>" +
-      (open ? '<button class="btn fill sm" data-act="wake">I\'m awake</button>' : '<button class="btn sm" data-act="sleepStart">Start sleep</button>') + "</div></div></div>";
+    var wDays = S.rows.weights.map(function (w) { return w.date; }), fDays = S.rows.food_log.map(function (r) { return r.date; });
+    h += '<div class="habits">' + habitGrid("Weigh-ins", wDays, t, "#/weight") + habitGrid("Food logging", fDays, t, "#/food") + "</div>";
     return h;
   }
 
@@ -374,7 +494,7 @@
       h += '<div class="sheet center"><div class="cardHead"><h3>Milestones</h3><span class="t2">' + ms.done + " of " + ms.total + " done</span></div>" +
         '<button class="ringBtn" data-act="msView" aria-label="Show another view">' + ring(ms.progress, 200, 8, "var(--accent)", centre) + "</button>" +
         '<div class="msdots">' + ms.list.map(function (x, i) { return '<i class="' + (i < ms.done ? "on" : i === ms.done ? "cur" : "") + '"></i>'; }).join("") + "</div>" +
-        '<div class="t2">10 milestones of ' + fmt(ms.size) + " lb, " + fmt(start) + " to " + fmt(L.num(p.goal_lb)) + ". Counted from your best weigh-in, " + fmt(bestEver) + " lb. Tap the ring.</div></div>";
+        '<div class="msFoot"><div><b>' + fmt(ms.size) + '</b><span>lb each</span></div><div><b>' + fmt(start) + " → " + fmt(L.num(p.goal_lb)) + '</b><span>start → goal</span></div><div><b>' + fmt(bestEver) + "</b><span>best weigh-in</span></div></div></div>";
     } else {
       h += '<div class="sheet"><h3>Milestones</h3><div class="empty" style="margin-top:6px">Set a goal weight in <a class="link" href="#/settings">Settings</a> and your goal is split into 10 milestones.</div></div>';
     }
@@ -382,13 +502,14 @@
     var days = RANGES[S.wRange] === undefined ? 90 : RANGES[S.wRange], from = days ? L.addDays(t, -days) : "0000-01-01";
     var sr = ws.series.filter(function (x) { return x.date >= from; }), readings = S.wMode === "readings";
     h += '<div class="sheet"><div class="cardHead"><h3>Weight chart</h3>' + seg("wMode", [["trend", "Trend"], ["readings", "Readings"]], readings ? "readings" : "trend", "sm") + "</div>" +
-      lineChart(sr.map(function (x) { return { date: x.date, y: x.lb }; }), readings ? [] : sr.map(function (x) { return { date: x.date, y: x.trend }; }), { dp: 0, readings: readings, label: "Weight", h: 260, goal: ms && ms.next !== null ? ms.next : null, goalLabel: ms && ms.next !== null ? "next milestone " + fmt(ms.next) : "" }) +
+      (sr.length ? ecBox("ecWeight", 280, weightSpec(sr, readings, ms && ms.next !== null ? ms.next : null, ws.daysUsed >= 7 ? ws.pacePerWeek : 0, days, t),
+        lineChart(sr.map(function (x) { return { date: x.date, y: x.lb }; }), readings ? [] : sr.map(function (x) { return { date: x.date, y: x.trend }; }), { dp: 0, readings: readings, label: "Weight", h: 260 })) : '<div class="empty">Log a weigh-in to see your chart.</div>') +
       seg("wRange", Object.keys(RANGES).map(function (r) { return [r, r]; }), S.wRange in RANGES ? S.wRange : "90D", "sm") + "</div>";
     // 4. Trends
     if (ws.series.length) {
       var now = ws.trendLb, first0 = ws.series[0].trend;
       var lost = function (n) { var v = n ? trendAt(ws.series, L.addDays(ws.series[ws.series.length - 1].date, -n)) : first0; if (v === null) v = first0; return v - now; };
-      h += '<div class="sheet"><div class="cardHead"><h3>Weight trends</h3><span class="t2">moving average, lb</span></div><div class="tiles">' +
+      h += '<div class="sheet"><div class="cardHead"><h3>Weight trends</h3></div><div class="tiles">' +
         [[7, "7 days"], [30, "30 days"], [90, "90 days"], [0, "all time"]].map(function (x) { var v = lost(x[0]); return '<div><div class="v">' + fmt(Math.abs(v), 1) + '</div><div class="t2">' + (v < -0.05 ? "gained" : "lost") + ", " + x[1] + "</div></div>"; }).join("") + "</div></div>";
     }
     // 5. Predictions at three rates
@@ -431,11 +552,11 @@
     }
     h += "</div>";
     var pt = L.sleepPatterns(S.rows.sleep_log, tz(), need, t);
-    h += '<div class="sheet"><div class="cardHead"><h3>Your patterns</h3><span class="t2">last 14 nights</span></div>';
+    h += '<div class="sheet"><div class="cardHead"><h3>Your patterns</h3></div>';
     if (!pt.ready) h += '<div class="empty">Log ' + (5 - pt.nights) + " more night" + (5 - pt.nights === 1 ? "" : "s") + " and Vitalis will learn your rhythm: your usual bedtime, how regular it is, and when to go to bed tonight.</div>";
     else {
       var wkDiff = pt.weekday !== null && pt.weekend !== null ? pt.weekend - pt.weekday : null;
-      h += '<div class="row" style="background:var(--soft);border-radius:16px;padding:12px;margin-bottom:6px">' + icon("moon", "c4") + '<div class="grow"><div class="t1">Tonight, aim for bed by ' + esc(clock12(pt.suggestBed)) + '</div><div class="t2">Start winding down at ' + esc(clock12(pt.windDown)) + ". You usually wake at " + esc(clock12(pt.wake)) + " and need " + fmt(need) + " h" + (pt.extraMin ? ", plus " + pt.extraMin + " min to pay back debt" : "") + ".</div></div></div>" +
+      h += '<div class="row" style="background:var(--soft);border-radius:16px;padding:12px;margin-bottom:6px">' + icon("moon", "c4") + '<div class="grow"><div class="t2">Tonight, aim for bed by</div><div class="bigTime">' + esc(clock12(pt.suggestBed)) + '</div><div class="t2">Wind down at ' + esc(clock12(pt.windDown)) + (pt.extraMin ? " · +" + pt.extraMin + " min for debt" : "") + '</div></div></div>' +
         '<div class="list">' +
         '<div class="row sp"><span class="t2">Usual bedtime</span><span class="t1 num">' + esc(clock12(pt.bedtime)) + "</span></div>" +
         '<div class="row sp"><span class="t2">Usual wake time</span><span class="t1 num">' + esc(clock12(pt.wake)) + "</span></div>" +
@@ -445,7 +566,7 @@
         "</div>" + (wkDiff !== null && wkDiff > 0.75 ? '<div class="hint" style="margin-top:8px">You sleep ' + L.fmtHours(wkDiff) + " more on weekends. That usually means you're short during the week.</div>" : pt.bedSpread > 60 ? '<div class="hint" style="margin-top:8px">A steadier bedtime is the quickest way to feel more rested.</div>' : "");
     }
     h += "</div>";
-    h += '<div class="sheet"><div class="cardHead"><h3>Last 2 weeks</h3><span class="t2">dashed line = your need</span></div>' + barChart(last14, need) + '<div class="hint">Sleep debt is an estimate: hours short of your need over the last 14 nights.</div></div>';
+    h += '<div class="sheet"><div class="cardHead"><h3>Last 2 weeks</h3></div>' + barChart(last14, need) + "</div>";
     h += '<details class="sheet"><summary class="row sp"><h3>Add a night by hand</h3>' + svg("chevD", "chev") + '</summary><form class="f" data-form="sleepManual" style="margin-top:12px"><div class="f2"><label class="fl">Fell asleep<input name="start" type="datetime-local" required></label><label class="fl">Woke up<input name="end" type="datetime-local" required></label></div><button class="btn fill wide" type="submit">Save</button></form></details>';
     var list = S.rows.sleep_log.filter(function (s) { return s.end_at; }).sort(function (a, b) { return a.start_at < b.start_at ? 1 : -1; }).slice(0, 14);
     h += '<details class="sheet"><summary class="row sp"><h3>Recent nights</h3>' + svg("chevD", "chev") + '</summary><div class="list" style="margin-top:10px">' + (list.length ? list.map(function (s) {
@@ -486,14 +607,12 @@
         var mine = todays.filter(function (s) { return s.exercise === ex; }).sort(function (a, b) { return a.set_no - b.set_no; });
         var last = L.lastTime(all, ex, t), prevLb = mine.length ? mine[mine.length - 1].lb : (last ? (all.filter(function (s) { return s.exercise === ex && s.date === last.date; })[0] || {}).lb : "");
         var prevReps = mine.length ? mine[mine.length - 1].reps : "";
-        h += '<form class="sheet" data-form="set" data-ex="' + esc(ex) + '"><div class="cardHead" style="margin-bottom:2px"><span class="t1">' + esc(ex) + "</span>" + (mine.length ? '<span class="t2">' + mine.length + " set" + (mine.length === 1 ? "" : "s") + "</span>" : '<button class="x" type="button" data-act="skipEx" data-ex="' + esc(ex) + '" aria-label="Remove">×</button>') + "</div>" +
-          '<div class="t2">' + (last ? "Last time, " + esc(L.dayLabel(last.date)) + ": " + esc(last.text) : "First time logging this") + "</div>" +
+        h += '<form class="sheet" data-form="set" data-ex="' + esc(ex) + '"><div class="cardHead" style="margin-bottom:2px"><span class="exHead">' + exThumb(ex) + '<span class="t1">' + esc(ex) + "</span></span>" + (mine.length ? '<span class="t2">' + mine.length + " set" + (mine.length === 1 ? "" : "s") + "</span>" : '<button class="x" type="button" data-act="skipEx" data-ex="' + esc(ex) + '" aria-label="Remove">×</button>') + "</div>" +
+          '<div class="t2">' + (last ? "Last: " + esc(last.text) : "") + "</div>" +
           (mine.length ? '<div class="chips" style="margin:10px 0 2px">' + mine.map(function (s) { return '<span class="setchip">' + fmt(L.num(s.lb), 1) + " × " + s.reps + '<button class="x" type="button" data-act="del" data-t="sets" data-id="' + s.id + '" aria-label="Delete set">×</button></span>'; }).join("") + "</div>" : "") +
           '<div class="inline" style="margin-top:10px"><input name="lb" inputmode="decimal" placeholder="lb" value="' + esc(prevLb === null || prevLb === undefined ? "" : prevLb) + '" aria-label="Weight"><input name="reps" inputmode="numeric" placeholder="reps" value="' + esc(prevReps) + '" aria-label="Reps"><button class="btn fill" type="submit">Add set</button></div></form>';
       });
-      h += '<form class="sheet inline" data-form="addEx"><input name="ex" placeholder="Add an exercise" list="exList"><button class="btn" type="submit">Add</button></form>';
-      var names = {}; S.rows.sets.forEach(function (s) { names[s.exercise] = 1; }); Object.keys(L.TEMPLATES).forEach(function (n) { L.TEMPLATES[n].forEach(function (e) { names[e] = 1; }); });
-      h += '<datalist id="exList">' + Object.keys(names).sort().map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist>";
+      h += '<button class="btn wide addEx" data-act="exPick">+ Add exercise</button>';
     }
     var cToday = S.rows.cardio.filter(function (c) { return c.date === t; });
     h += '<form class="sheet f" data-form="cardio"><div class="row">' + icon("run", "c1") + "<h3>Cardio</h3></div>" + (cToday.length ? '<div class="list">' + cToday.map(function (c) { return '<div class="row sp"><span>' + esc(c.kind) + " · " + fmt(L.num(c.minutes), 0) + " min" + (c.miles ? " · " + fmt(L.num(c.miles), 2) + " mi" : "") + '</span><button class="x" type="button" data-act="del" data-t="cardio" data-id="' + c.id + '" aria-label="Delete">×</button></div>'; }).join("") + "</div>" : "") +
@@ -504,7 +623,7 @@
       var pe = S.progEx && exs[S.progEx] ? S.progEx : exNames[0], prog = L.exerciseProgress(S.rows.sets, pe), best = prog.reduce(function (a, q) { return !a || q.e1rm > a.e1rm ? q : a; }, null);
       h += '<div class="sheet"><div class="cardHead"><h3>Progress</h3></div><select data-act-change="progEx" aria-label="Exercise">' + exNames.map(function (n) { return "<option" + (n === pe ? " selected" : "") + ">" + esc(n) + "</option>"; }).join("") + "</select>" +
         (best ? '<div class="t2" style="margin-top:8px">Best: ' + fmt(L.num(best.lb), 1) + " × " + best.reps + " on " + esc(L.dayLabel(best.date)) + " (est. 1-rep max " + fmt(best.e1rm, 0) + " lb)</div>" : "") +
-        lineChart([], prog.map(function (q) { return { date: q.date, y: q.e1rm }; }), { dp: 0, label: "Estimated 1-rep max" }) + "</div>";
+        (prog.length > 1 ? ecBox("ecStrength", 220, strengthSpec(prog), lineChart([], prog.map(function (q) { return { date: q.date, y: q.e1rm }; }), { dp: 0, label: "Estimated 1-rep max" })) : "") + "</div>";
     }
     var hist = sessions().filter(function (x) { return x.date !== t; }).slice(0, 12);
     h += '<div class="sheet"><h3 style="margin-bottom:8px">History</h3><div class="list">' + (hist.length ? hist.map(function (x) {
@@ -529,7 +648,10 @@
       '<div class="f2">' + inp("carb_target", "Carbs (g)", "numeric") + inp("fat_target", "Fat (g)", "numeric") + "</div>" +
       '<label class="fl">Time zone<input name="timezone" list="tzList" value="' + esc(p.timezone || "") + '"></label><datalist id="tzList">' + zones.map(function (z) { return '<option value="' + z + '">'; }).join("") + "</datalist>" +
       '<button class="btn fill wide" type="submit">Save</button></form>' +
-      '<div class="sheet"><div class="t2">Signed in as ' + esc(S.user.email) + '</div><button class="btn wide" style="margin-top:10px" data-act="signOut">Sign out</button></div>' +
+      '<div class="sheet"><h3>Account</h3><div class="list">' +
+        '<div class="row sp"><div><div class="lab">Email</div><div class="t1">' + esc(S.user.email) + '</div></div><button class="link" data-act="acct" data-v="email">Change</button></div>' +
+        '<div class="row sp"><div><div class="lab">Password</div><div class="t1">••••••••</div></div><button class="link" data-act="acct" data-v="password">Change</button></div>' +
+        '<div class="row sp"><div class="t1">Sign out of ' + esc(C.name) + '</div><button class="link" data-act="signOut">Sign out</button></div></div></div>' +
       '<div class="hint" style="text-align:center">' + esc(C.name) + " v" + esc(C.version) + "</div>";
   }
 
@@ -630,16 +752,96 @@
   function route() { return (location.hash.replace(/^#\/?/, "") || "home").split("?")[0]; }
   function render() {
     var views = { home: vHome, food: vFood, "food/add": vFoodAdd, weight: vWeight, sleep: vSleep, train: vTrain, settings: vSettings };
-    if (!S.user) { $tabs.hidden = true; $app.className = "app noTabs"; $app.innerHTML = vAuth(); return; }
+    if (!S.user) { $tabs.hidden = true; $app.className = "app noTabs"; $app.innerHTML = S.authMode === "in" ? vAuth() : vOnboard(); return; }
     if (!S.profile || !S.profile.onboarded_at) { $tabs.hidden = true; $app.className = "app noTabs"; $app.innerHTML = vOnboard(); return; }
     var r = views[route()] ? route() : "home";
     $app.className = "app"; $tabs.hidden = false; renderTabs(r);
     var search = document.getElementById("foodSearch"), q = search ? search.value : "";
-    try { $app.innerHTML = views[r](); }
+    ecQueue = [];
+    try { $app.innerHTML = views[r](); drawCharts(); }
     catch (e) { console.error(e); $app.innerHTML = header("Something broke") + '<div class="sheet"><div class="err">' + esc(e.message) + '</div><button class="btn wide" data-act="reload">Reload</button></div>'; }
     if (q && document.getElementById("foodSearch")) { document.getElementById("foodSearch").value = q; filterFoods(q); }
   }
   window.addEventListener("hashchange", function () { closeModal(); render(); window.scrollTo(0, 0); });
+  // ---------- ECharts (Apache 2.0), lazy-loaded; the SVG chart shows until it's ready ----------
+  var ecLoading = null, ecLive = [], ecQueue = [];
+  function loadEC() {
+    if (window.echarts) return Promise.resolve();
+    if (!ecLoading) ecLoading = new Promise(function (res, rej) { var sc = document.createElement("script"); sc.src = "js/vendor/echarts.min.js"; sc.onload = res; sc.onerror = function () { ecLoading = null; rej(); }; document.head.appendChild(sc); });
+    return ecLoading;
+  }
+  function ecBox(id, h, spec, fallback) { ecQueue.push({ id: id, spec: spec }); return '<div class="ec" id="' + id + '" style="height:' + h + 'px">' + (fallback || "") + "</div>"; }
+  function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim() || "#888"; }
+  function drawCharts() {
+    ecLive.forEach(function (c) { try { c.dispose(); } catch (e) {} }); ecLive = [];
+    var q = ecQueue; ecQueue = []; if (!q.length) return;
+    loadEC().then(function () {
+      q.forEach(function (it) { var el = document.getElementById(it.id); if (!el) return; el.innerHTML = ""; var c = echarts.init(el, null, { renderer: "svg" }); c.setOption(it.spec()); ecLive.push(c); });
+    }).catch(function () {});
+  }
+  window.addEventListener("resize", function () { ecLive.forEach(function (c) { try { c.resize({ animation: { duration: 0 } }); } catch (e) {} }); });
+  var DAYMS = 864e5;
+  function ecTs(d) { return new Date(d + "T12:00:00Z").getTime(); }
+  function ecMdy(t) { return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }); }
+  function ecBounds(vals) { var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), sp = hi - lo, st = sp > 60 ? 20 : sp > 24 ? 10 : sp > 12 ? 5 : sp > 5 ? 2 : 1; return { lo: Math.floor((lo - st * 0.3) / st) * st, hi: Math.ceil((hi + st * 0.3) / st) * st, st: st }; }
+  function ecBase(fmtTip) {
+    var mute = cssv("--mute"), line = cssv("--line"), font = "Outfit, system-ui, sans-serif";
+    return { animationDuration: 600, grid: { left: 38, right: 12, top: 14, bottom: 26 },
+      tooltip: { trigger: "axis", confine: true, backgroundColor: cssv("--ink"), borderWidth: 0, textStyle: { color: cssv("--card"), fontFamily: font }, formatter: fmtTip },
+      xAxis: { type: "time", axisLine: { lineStyle: { color: line } }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { color: mute, fontFamily: font, hideOverlap: true } },
+      yAxis: { type: "value", axisLabel: { color: mute, fontFamily: font }, splitLine: { lineStyle: { color: line } } } };
+  }
+  function weightSpec(pts, readings, ms, pace, days, t) {
+    return function () {
+      var acc = cssv("--accent"), good = cssv("--good"), bad = cssv("--bad"), warm = cssv("--warm");
+      var today = ecTs(t), from = Math.max(days ? today - days * DAYMS : 0, ecTs(pts[0].date)), last = pts[pts.length - 1];
+      var projDays = Math.max(4, Math.round((days || 180) * 0.2)), end = today + projDays * DAYMS, projLb = last.trend - (pace || 0) / 7 * projDays;
+      var vals = []; pts.forEach(function (p) { vals.push(p.trend); if (readings) vals.push(p.lb); }); if (pace > 0) vals.push(projLb); if (ms !== null && ms >= Math.min.apply(null, vals) - 3) vals.push(ms);
+      var b = ecBounds(vals), o = ecBase(function (ps) { var x = ps[0].value[0], r = null; pts.forEach(function (p) { if (ecTs(p.date) === x) r = p; }); return r ? "<b>" + ecMdy(x) + "</b><br>trend " + r.trend.toFixed(1) + "<br>scale " + Number(r.lb).toFixed(1) : "<b>" + ecMdy(x) + "</b><br>at this pace"; });
+      o.xAxis.min = from; o.xAxis.max = end; o.xAxis.axisLabel.formatter = (end - from) / DAYMS <= 120 ? "{MMM} {d}" : "{MMM}"; o.xAxis.splitNumber = 4;
+      o.yAxis.min = b.lo; o.yAxis.max = b.hi; o.yAxis.interval = b.st;
+      o.series = [{ type: "line", data: pts.map(function (p) { return [ecTs(p.date), p.trend]; }), smooth: 0.3, symbol: "none", lineStyle: { width: 3, color: acc }, z: 3,
+        areaStyle: readings ? undefined : { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: acc + "55" }, { offset: 1, color: acc + "00" }]) },
+        markLine: ms !== null ? { silent: true, symbol: "none", lineStyle: { color: warm, type: "dashed", width: 1.5 }, label: { formatter: "next milestone " + ms, color: warm, position: "insideStartBottom" }, data: [{ yAxis: ms }] } : undefined },
+        { type: "line", data: pace > 0 ? [[ecTs(last.date), last.trend], [end, projLb]] : [], symbol: "none", lineStyle: { width: 2, type: "dashed", color: acc }, z: 2 }];
+      if (readings) {
+        o.series.push({ type: "custom", z: 1, data: pts.map(function (p) { return [ecTs(p.date), p.lb, p.trend]; }), encode: { x: 0, y: [1, 2] },
+          renderItem: function (pp, api) { var a = api.coord([api.value(0), api.value(1)]), q = api.coord([api.value(0), api.value(2)]); return { type: "line", shape: { x1: a[0], y1: a[1], x2: q[0], y2: q[1] }, style: { stroke: api.value(1) > api.value(2) ? bad : good, lineWidth: 1.5, opacity: 0.6 } }; } });
+        o.series.push({ type: "scatter", data: pts.map(function (p) { return [ecTs(p.date), p.lb]; }), symbolSize: 6, z: 4, itemStyle: { color: function (q) { return q.value[1] > pts[q.dataIndex].trend ? bad : good; } } });
+      }
+      return o;
+    };
+  }
+  function strengthSpec(prog) {
+    return function () {
+      var acc = cssv("--fat"), o = ecBase(function (ps) { return "<b>" + ecMdy(ps[0].value[0]) + "</b><br>est. 1-rep max " + Math.round(ps[0].value[1]) + " lb"; });
+      var b = ecBounds(prog.map(function (q) { return q.e1rm; })); o.yAxis.min = b.lo; o.yAxis.max = b.hi; o.yAxis.interval = b.st; o.xAxis.axisLabel.formatter = "{MMM} {d}";
+      o.series = [{ type: "line", data: prog.map(function (q) { return [ecTs(q.date), q.e1rm]; }), smooth: 0.25, symbol: "circle", symbolSize: 7, lineStyle: { width: 3, color: acc }, itemStyle: { color: acc },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: acc + "44" }, { offset: 1, color: acc + "00" }]) } }];
+      return o;
+    };
+  }
+  function addExercise(ex) {
+    var t = today(), extra = JSON.parse(localStorage.getItem(k("extraEx")) || "{}"); extra[t] = extra[t] || []; if (extra[t].indexOf(ex) < 0) extra[t].push(ex);
+    localStorage.setItem(k("extraEx"), JSON.stringify(extra));
+    var skip = JSON.parse(localStorage.getItem(k("skipEx")) || "{}"); skip[t] = (skip[t] || []).filter(function (e) { return e !== ex; }); localStorage.setItem(k("skipEx"), JSON.stringify(skip));
+    render();
+  }
+  function exThumb(name, cls) {
+    var e = window.EXLIB && EXLIB.find(name);
+    return e && e.img ? '<img class="' + (cls || "exThumb") + '" loading="lazy" src="' + e.img + '" alt="">' : '<span class="' + (cls || "exThumb") + ' none">' + svg("dumbbell") + "</span>";
+  }
+  function exPicker() {
+    var g = S.exGroup || "All", mine = {}; S.rows.sets.forEach(function (x) { mine[x.exercise] = 1; });
+    var list = EXLIB.list.filter(function (e) { return g === "All" || e.group === g; }).sort(function (a, b) { return (b.common - a.common) || a.name.localeCompare(b.name); });
+    openModal('<h3 style="margin-bottom:10px">Add exercise</h3><input id="exSearch" placeholder="Search ' + EXLIB.list.length + ' exercises" autocomplete="off">' +
+      '<div style="margin:10px 0">' + seg("exGroup", [["All", "All"], ["Push", "Push"], ["Pull", "Pull"], ["Legs", "Legs"], ["Core", "Core"]], g, "sm") + "</div>" +
+      '<div class="exList">' + list.map(function (e) {
+        return '<button class="exRow" data-act="pickEx" data-v="' + esc(e.name) + '" data-name="' + esc(e.name.toLowerCase() + " " + e.muscle + " " + e.equip) + '">' + exThumb(e.name) +
+          '<span class="grow"><b>' + esc(e.name) + "</b><span>" + esc(cap(e.muscle)) + " · " + esc(e.equip) + "</span></span></button>";
+      }).join("") + '</div><form class="inline" data-form="addEx" style="margin-top:10px"><input name="ex" placeholder="Or type your own"><button class="btn" type="submit">Add</button></form>');
+  }
+  function cap(x) { x = String(x || ""); return x.charAt(0).toUpperCase() + x.slice(1); }
   function filterFoods(q) {
     q = q.trim().toLowerCase();
     document.querySelectorAll("[data-name]").forEach(function (el) { el.style.display = !q || el.dataset.name.indexOf(q) >= 0 ? "" : "none"; });
@@ -651,10 +853,28 @@
   function logDate() { return S.foodDate || today(); }
   function logMeal() { return route() === "food/add" ? S.addMeal : mealNow(); }
   var ACT = {
-    authMode: function () { S.authMode = S.authMode === "up" ? "in" : "up"; render(); },
+    authMode: function (el) { S.authMode = el.dataset.v || (S.authMode === "in" ? "welcome" : "in"); render(); },
     wRange: function (el) { S.wRange = el.dataset.v; render(); },
     scan: function () { startScan(); },
     newFromCode: function (el) { S.pendingCode = el.dataset.v; closeModal(); if (route() !== "food/add") location.hash = "#/food/add?meal=" + logMeal(); else render(); var q = document.getElementById("quickName"); if (q) q.focus(); toast("Type it in from the label"); },
+    obNext: function () { var ob = obState(); ob.i++; obSave(); render(); window.scrollTo(0, 0); },
+    obBack: function () { var ob = obState(); ob.i = Math.max(0, ob.i - 1); obSave(); render(); },
+    obPick: function (el) {
+      var ob = obState(), key = el.dataset.k, v = el.dataset.v;
+      ob.a[key] = key === "rate" || (key === "sleep" && v !== "auto") ? Number(v) : v;
+      ob.i++; obSave(); render(); window.scrollTo(0, 0);
+    },
+    pickDay: function (el) { var d = el.dataset.d; S.foodDate = d === today() ? null : d; render(); },
+    acct: function (el) {
+      var em = el.dataset.v === "email";
+      openModal('<form class="f" data-form="acct" data-v="' + el.dataset.v + '"><h3>' + (em ? "Change email" : "Change password") + "</h3>" +
+        (em ? '<label class="fl">New email<input name="a" type="email" autocomplete="email" required></label>' :
+          '<label class="fl">New password<input name="a" type="password" minlength="6" autocomplete="new-password" required></label><label class="fl">Confirm new password<input name="b" type="password" minlength="6" autocomplete="new-password" required></label>') +
+        '<div class="err" id="acctErr"></div><button class="btn fill wide" type="submit">Save</button></form>');
+    },
+    exPick: function () { exPicker(); },
+    exGroup: function (el) { S.exGroup = el.dataset.v; exPicker(); },
+    pickEx: function (el) { closeModal(); addExercise(el.dataset.v); },
     msView: function () { S.msView = ((S.msView || 0) + 1) % 3; render(); },
     rateKey: function (el) { S.rateKey = el.dataset.v; render(); },
     wMode: function (el) { S.wMode = el.dataset.v; render(); },
@@ -717,12 +937,9 @@
   document.addEventListener("change", function (e) { if (e.target.dataset.actChange === "progEx") { S.progEx = e.target.value; render(); } });
   document.addEventListener("input", function (e) {
     if (e.target.id === "foodSearch") filterFoods(e.target.value);
+    if (e.target.id === "exSearch") { var q = e.target.value.trim().toLowerCase(); document.querySelectorAll(".exRow").forEach(function (el) { el.style.display = !q || el.dataset.name.indexOf(q) >= 0 ? "" : "none"; }); }
     if (e.target.id === "scanGrams" && S.scanned) { var pv = document.getElementById("scanPrev"); if (pv) pv.textContent = scanPreview(S.scanned, L.num(e.target.value) || 0); }
     if (e.target.id === "quickName") e.target.dataset.touched = "1";
-    if (e.target.hasAttribute("data-sug")) {
-      var f = e.target.form, s = L.suggestTargets(f.cur.value, f.goal_lb.value || null);
-      if (L.num(f.cur.value)) { f.kcal_target.value = s.kcal; f.protein_target.value = s.protein; }
-    }
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });
 
@@ -735,6 +952,7 @@
         if (S.authMode === "up") {
           res = await sb.auth.signUp({ email: email, password: password });
           if (res.error) throw res.error;
+          if (res.data.user && res.data.user.identities && res.data.user.identities.length === 0) { err.className = "err"; err.textContent = "That email already has an account. Sign in with it instead."; S.authMode = "in"; return; }
           if (!res.data.session) { err.className = "hint"; err.textContent = "Check your email for a link to confirm your account, then sign in here."; S.authMode = "in"; }
         } else {
           res = await sb.auth.signInWithPassword({ email: email, password: password });
@@ -743,19 +961,50 @@
       } catch (e) { err.className = "err"; err.textContent = e.message || String(e); }
       finally { btn.disabled = false; }
     },
+    ob: function (f, fd) {
+      var ob = obState(), a = ob.a, key = f.dataset.k;
+      if (key === "height") {
+        var ft = L.num(val(fd, "ft")), inch = L.num(val(fd, "in")) || 0;
+        if (!ft || ft < 3 || ft > 8 || inch < 0 || inch >= 12) { toast("Enter feet and inches, like 5 and 10", true); return; }
+        a.heightIn = ft * 12 + inch;
+      } else if (key === "display_name") {
+        if (!val(fd, key)) return; a.display_name = val(fd, key);
+      } else {
+        var n = L.num(val(fd, key));
+        var ok = key === "age" ? n >= 13 && n <= 100 : n >= 50 && n <= 1000;
+        if (!ok) { toast(key === "age" ? "Enter your age in years" : "Enter a weight in pounds", true); return; }
+        if (key === "goalLb" && a.goal === "lose" && n >= a.lb) { toast("For losing weight, pick a goal below " + fmt(a.lb) + " lb", true); return; }
+        if (key === "goalLb" && a.goal === "gain" && n <= a.lb) { toast("For gaining, pick a goal above " + fmt(a.lb) + " lb", true); return; }
+        a[key] = n;
+      }
+      ob.i++; obSave(); render(); window.scrollTo(0, 0);
+    },
     onboard: function (f, fd) {
-      var cur = L.num(val(fd, "cur")), t = today();
-      if (!cur || cur < 50 || cur > 1000) { toast("Enter your current weight in pounds", true); return; }
-      var tzv = val(fd, "timezone");
-      try { new Intl.DateTimeFormat("en-US", { timeZone: tzv }); } catch (e) { tzv = "America/New_York"; }
-      var s = L.suggestTargets(cur, L.num(val(fd, "goal_lb")));
-      S.profile = { user_id: S.user.id };
-      putProfile({ display_name: val(fd, "display_name"), timezone: tzv, goal_lb: L.num(val(fd, "goal_lb")), baseline_lb: cur, baseline_date: t,
-        kcal_target: L.num(val(fd, "kcal_target")), protein_target: L.num(val(fd, "protein_target")),
-        carb_target: Math.round((L.num(val(fd, "kcal_target")) || s.kcal) * 0.4 / 4 / 5) * 5, fat_target: Math.round((L.num(val(fd, "kcal_target")) || s.kcal) * 0.28 / 9 / 5) * 5,
-        sleep_need_h: L.num(val(fd, "sleep_need_h")) || 8, onboarded_at: new Date().toISOString() });
-      put("weights", { date: t, lb: cur, time: clock(), note: "Starting weight" });
-      location.hash = "#/home"; render();
+      var a = obState().a, pl = obPlan(a); if (!pl) return;
+      a.adj = { kcal: L.num(val(fd, "kcal_target")) || pl.kcal, protein: L.num(val(fd, "protein_target")) || pl.protein, sleep: L.num(val(fd, "sleep_need_h")) || 8 };
+      if (!S.user) { obState().i++; obSave(); render(); window.scrollTo(0, 0); return; }
+      finishOnboard(a); location.hash = "#/home"; render();
+    },
+    acct: async function (f, fd) {
+      var em = f.dataset.v === "email", err = document.getElementById("acctErr");
+      if (!em && val(fd, "a") !== val(fd, "b")) { err.textContent = "The passwords don't match."; return; }
+      var res = await sb.auth.updateUser(em ? { email: val(fd, "a") } : { password: val(fd, "a") });
+      if (res.error) { err.textContent = res.error.message; return; }
+      closeModal(); toast(em ? "Check your new inbox to confirm the change" : "Password updated");
+    },
+    obAccount: async function (f, fd) {
+      var err = document.getElementById("authErr"), btn = f.querySelector("[type=submit]"), a = obState().a;
+      if (val(fd, "password") !== val(fd, "password2")) { err.textContent = "The passwords don't match."; return; }
+      a.display_name = val(fd, "name") || a.display_name; obSave();
+      err.textContent = ""; btn.disabled = true;
+      try {
+        localStorage.setItem("steady:pending", JSON.stringify(a));
+        var res = await sb.auth.signUp({ email: val(fd, "email"), password: val(fd, "password") });
+        if (res.error) throw res.error;
+        if (res.data.user && res.data.user.identities && res.data.user.identities.length === 0) { localStorage.removeItem("steady:pending"); throw new Error("That email already has an account. Sign in instead."); }
+        if (!res.data.session) { err.className = "hint"; err.textContent = "Check your email to confirm your account, then sign in. Your plan is saved."; }
+      } catch (e) { err.className = "err"; err.textContent = e.message || String(e); }
+      finally { btn.disabled = false; }
     },
     weight: function (f, fd) {
       var lb = L.num(val(fd, "lb")); if (!lb || lb < 50 || lb > 1000) { toast("That doesn't look like a weight in pounds", true); return; }
@@ -771,13 +1020,7 @@
       render();
       var again = document.querySelector('form[data-ex="' + CSS.escape(ex) + '"] input[name=reps]'); if (again) again.focus({ preventScroll: true });
     },
-    addEx: function (f, fd) {
-      var ex = val(fd, "ex"); if (!ex) return; var t = today();
-      var extra = JSON.parse(localStorage.getItem(k("extraEx")) || "{}"); extra[t] = extra[t] || []; if (extra[t].indexOf(ex) < 0) extra[t].push(ex);
-      localStorage.setItem(k("extraEx"), JSON.stringify(extra));
-      var skip = JSON.parse(localStorage.getItem(k("skipEx")) || "{}"); skip[t] = (skip[t] || []).filter(function (e) { return e !== ex; }); localStorage.setItem(k("skipEx"), JSON.stringify(skip));
-      render();
-    },
+    addEx: function (f, fd) { var ex = val(fd, "ex"); if (ex) { addExercise(ex); closeModal(); } },
     cardio: function (f, fd) {
       var m = L.num(val(fd, "minutes")); if (!m || m <= 0) { toast("Enter minutes", true); return; }
       put("cardio", { date: today(), kind: val(fd, "kind"), minutes: m, miles: L.num(val(fd, "miles")) });
@@ -822,9 +1065,12 @@
   // ---------- boot ----------
   async function setUser(user) {
     if ((S.user && user && S.user.id === user.id) || (!S.user && !user && S.booted)) return;
-    S.user = user || null; S.profile = null; TABLES.forEach(function (t) { S.rows[t] = []; });
+    S.user = user || null; S.profile = null; if (user) localStorage.setItem("steady:seen", "1"); TABLES.forEach(function (t) { S.rows[t] = []; });
     if (!S.user) { render(); return; }
-    loadCache(); render();
+    loadCache();
+    var pend = null; try { pend = JSON.parse(localStorage.getItem("steady:pending") || "null"); } catch (e) {}
+    if (pend) { finishOnboard(pend); location.hash = "#/home"; }
+    render();
     try { await flush(); await loadServer(); }
     catch (e) { if (!isTransient(e)) toast("Couldn't load your data: " + e.message, true); }
     render();
