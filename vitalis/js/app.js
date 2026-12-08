@@ -246,19 +246,89 @@
       '<button class="btn ghost" type="button" data-act="authMode">' + (up ? "Have an account? Sign in" : "New here? Create an account") + "</button></form>";
   }
 
+  // ---- Onboarding: one question per screen, like MacroFactor / MyFitnessPal, then a plan you can adjust ----
+  function obState() {
+    if (!S.ob) { try { S.ob = JSON.parse(localStorage.getItem(k("ob")) || "null"); } catch (e) { S.ob = null; } }
+    if (!S.ob) S.ob = { i: 0, a: {} };
+    return S.ob;
+  }
+  function obSave() { localStorage.setItem(k("ob"), JSON.stringify(S.ob)); }
+  function obSteps(a) {
+    var s = ["welcome", "name", "sex", "age", "height", "weight", "activity", "goal"];
+    if (a.goal !== "maintain") s.push("goalLb", "pace");
+    return s.concat(["sleep", "plan"]);
+  }
+  function obPlan(a) { return L.planTargets({ sex: a.sex, age: a.age, heightIn: a.heightIn, lb: a.lb, activity: a.activity, goal: a.goal, goalLb: a.goalLb, rate: a.rate }); }
+  function opt(key, v, title, desc, on) {
+    return '<button class="opt' + (on ? " on" : "") + '" data-act="obPick" data-k="' + key + '" data-v="' + esc(String(v)) + '"><b>' + title + "</b>" + (desc ? "<span>" + desc + "</span>" : "") + "</button>";
+  }
+  function obInput(key, label, a, attrs) {
+    return '<form class="f" data-form="ob" data-k="' + key + '"><input class="big" name="' + key + '" value="' + esc(a[key] === undefined || a[key] === null ? "" : String(a[key])) + '" ' + attrs + ' autofocus>' +
+      '<div class="t2">' + label + '</div><button class="btn fill wide" type="submit">Continue</button></form>';
+  }
   function vOnboard() {
-    var p = S.profile || {};
-    return header("Welcome", "", "Four quick numbers and you're in. You can change all of them later.") +
-      '<form class="sheet f" data-form="onboard">' +
-      '<label class="fl">What should we call you?<input name="display_name" required value="' + esc(p.display_name || "") + '" autocomplete="given-name"></label>' +
-      '<div class="f2"><label class="fl">Current weight (lb)<input name="cur" inputmode="decimal" required data-sug></label>' +
-      '<label class="fl">Goal weight (lb)<input name="goal_lb" inputmode="decimal" data-sug placeholder="optional"></label></div>' +
-      '<div class="f2"><label class="fl">Calories / day<input name="kcal_target" inputmode="numeric" required></label>' +
-      '<label class="fl">Protein (g) / day<input name="protein_target" inputmode="numeric" required></label></div>' +
-      '<div class="hint">Filled in from your weight as a starting point, not medical advice. Use your own numbers if you have them.</div>' +
-      '<div class="f2"><label class="fl">Sleep need (hours)<input name="sleep_need_h" inputmode="decimal" value="8"></label>' +
-      '<label class="fl">Time zone<input name="timezone" value="' + esc(Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York") + '"></label></div>' +
-      '<button class="btn fill wide" type="submit">Start tracking</button></form>';
+    var ob = obState(), a = ob.a, steps = obSteps(a), i = Math.min(ob.i, steps.length - 1), step = steps[i];
+    var name = a.display_name ? esc(first(a.display_name)) : "";
+    if (step === "welcome") {
+      return '<div class="ob welcome"><img class="logo" src="icon.svg" alt=""><h1>Welcome to ' + esc(C.name) + "</h1>" +
+        "<p>Weight, food, workouts and sleep in one calm place. We read your trend, not your worst day.</p>" +
+        '<ul class="obList"><li>A few quick questions, about a minute</li><li>We work out your calories, protein and sleep for you</li><li>You can change anything later in Settings</li></ul>' +
+        '<button class="btn fill wide" data-act="obNext">Let\'s set you up</button></div>';
+    }
+    var total = steps.length - 1, h = '<div class="ob"><div class="obTop"><button class="obBackBtn" data-act="obBack" aria-label="Back">‹</button>' +
+      '<div class="obbar"><i style="width:' + Math.round(i / total * 100) + '%"></i></div><span class="t2">' + i + "/" + total + "</span></div>";
+    var q = "", sub = "", body = "";
+    if (step === "name") { q = "What should we call you?"; body = obInput("display_name", "First name is fine", a, 'autocomplete="given-name" required'); }
+    else if (step === "sex") { q = "What sex should we use for the calorie math?"; sub = "Men and women burn energy a little differently at rest. That's the only place this is used.";
+      body = opt("sex", "m", "Male", "", a.sex === "m") + opt("sex", "f", "Female", "", a.sex === "f") + opt("sex", "x", "Prefer not to say", "We'll use an average of the two", a.sex === "x"); }
+    else if (step === "age") { q = "How old are you" + (name ? ", " + name : "") + "?"; sub = "Calorie burn and sleep needs both change with age."; body = obInput("age", "Years", a, 'inputmode="numeric" required'); }
+    else if (step === "height") { q = "How tall are you?"; sub = "Height helps estimate what you burn at rest.";
+      var ft = a.heightIn ? Math.floor(a.heightIn / 12) : "", inch = a.heightIn ? Math.round(a.heightIn % 12) : "";
+      body = '<form class="f" data-form="ob" data-k="height"><div class="f2"><label class="fl">Feet<input class="big" name="ft" inputmode="numeric" value="' + ft + '" required autofocus></label>' +
+        '<label class="fl">Inches<input class="big" name="in" inputmode="numeric" value="' + inch + '"></label></div><button class="btn fill wide" type="submit">Continue</button></form>'; }
+    else if (step === "weight") { q = "What do you weigh right now?"; sub = "Morning, after the bathroom, is the most consistent time. A rough number is fine today."; body = obInput("lb", "Pounds", a, 'inputmode="decimal" required'); }
+    else if (step === "activity") { q = "How active is a normal day?"; sub = "Count your job, walking and workouts together.";
+      body = opt("activity", "low", "Mostly sitting", "Desk or classes, under ~5k steps", a.activity === "low") +
+        opt("activity", "light", "Lightly active", "Some walking, 1–3 workouts a week", a.activity === "light") +
+        opt("activity", "active", "Active", "On your feet a lot or 3–5 workouts a week", a.activity === "active") +
+        opt("activity", "very", "Very active", "Physical job or hard training most days", a.activity === "very"); }
+    else if (step === "goal") { q = "What's your goal?";
+      body = opt("goal", "lose", "Lose weight", "", a.goal === "lose") + opt("goal", "maintain", "Stay where I am", "", a.goal === "maintain") + opt("goal", "gain", "Gain weight", "Build muscle or put on size", a.goal === "gain"); }
+    else if (step === "goalLb") { q = "What weight are you aiming for?"; sub = "We split the way there into 10 milestones so progress feels close."; body = obInput("goalLb", "Pounds", a, 'inputmode="decimal" required'); }
+    else if (step === "pace") {
+      var lose = a.goal === "lose", paces = lose ? [[0.5, "Relaxed", "Easiest to stick to. Hardly feels like a diet."], [1, "Steady", "Most people's sweet spot. Recommended."], [1.5, "Faster", "Noticeable hunger. Keep protein high."], [2, "Aggressive", "Hard to keep up. Best for short stretches."]]
+        : [[0.25, "Lean", "Slow gain, mostly muscle if you lift."], [0.5, "Steady", "Recommended for most people."], [1, "Fast", "More fat comes with it."]];
+      q = "How fast do you want to go?"; sub = "Per week. Slower is easier to keep up.";
+      body = paces.map(function (p) {
+        var pl = obPlan(Object.assign({}, a, { rate: p[0] }));
+        return opt("rate", p[0], p[0] + " lb/week · " + p[1], p[2] + (pl ? " About " + fmt(pl.kcal, 0) + " kcal a day" + (pl.weeks ? ", goal in " + pl.weeks + " weeks" : "") + "." : ""), a.rate === p[0]);
+      }).join(""); }
+    else if (step === "sleep") {
+      var rg = L.sleepRange(a.age); q = "How much sleep do you want to aim for?"; sub = "For your age, " + rg[0] + "–" + rg[1] + " hours is the recommended range.";
+      body = opt("sleep", 7, "7 hours", "The minimum for most adults. Fine if you wake up rested without an alarm.", a.sleep === 7) +
+        opt("sleep", 8, "8 hours", "Recommended for most people. Better recovery, mood and focus.", a.sleep === 8) +
+        opt("sleep", 9, "9 hours", "If you train hard, are under 25, or often feel tired in the afternoon.", a.sleep === 9) +
+        opt("sleep", "auto", "Not sure, pick for me", "We'll choose from your age and activity, then adjust as you log nights.", a.sleep === "auto"); }
+    else if (step === "plan") {
+      var pl = obPlan(a), need = a.sleep === "auto" ? ((L.num(a.age) || 25) < 26 || a.activity === "very" ? 9 : 8) : (L.num(a.sleep) || 8);
+      q = (name ? name + ", here's" : "Here's") + " your plan";
+      if (!pl) { body = '<div class="empty">Something\'s missing. Go back and check your answers.</div>'; }
+      else {
+        var gDate = pl.weeks ? new Date(Date.now() + pl.weeks * 7 * 864e5).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
+        var why = a.goal === "maintain" ? "That's about what you burn in a day, so your weight stays steady." :
+          "You burn about " + fmt(pl.maintenance, 0) + " a day. Eating " + fmt(Math.abs(pl.maintenance - pl.kcal), 0) + " " + (a.goal === "gain" ? "more" : "less") + " a day " + (a.goal === "gain" ? "gains" : "loses") + " about " + a.rate + " lb a week" + (gDate ? ", reaching " + fmt(L.num(a.goalLb)) + " lb around " + gDate : "") + ".";
+        body = '<form class="f" data-form="onboard"><div class="sheet center"><div class="lab">Daily calories</div><div class="big">' + fmt(pl.kcal, 0) + '</div><div class="t2">' + why + "</div>" +
+          (pl.floored ? '<div class="t2 warn">We kept you at a safe minimum, so it may go a bit slower than that pace.</div>' : "") +
+          '<div class="hs3 obMacros"><div><div class="lab">Protein</div><div class="v">' + pl.protein + ' g</div></div><div><div class="lab">Carbs</div><div class="v">' + pl.carbs + ' g</div></div><div><div class="lab">Fat</div><div class="v">' + pl.fat + " g</div></div></div>" +
+          '<div class="row sp obSleep"><span class="t2">Sleep goal</span><b>' + need + " hours a night</b></div></div>" +
+          '<details class="sheet"><summary>Adjust the numbers</summary><div class="f2" style="margin-top:10px"><label class="fl">Calories<input name="kcal_target" inputmode="numeric" value="' + pl.kcal + '"></label>' +
+          '<label class="fl">Protein (g)<input name="protein_target" inputmode="numeric" value="' + pl.protein + '"></label></div>' +
+          '<label class="fl">Sleep (hours)<input name="sleep_need_h" inputmode="decimal" value="' + need + '"></label></details>' +
+          '<div class="hint">An estimate to start from, not medical advice. ' + esc(C.name) + " gets more accurate as you log.</div>" +
+          '<button class="btn fill wide" type="submit">Start tracking</button></form>';
+      }
+    }
+    return h + "<h2 class=\"obQ\">" + q + "</h2>" + (sub ? '<p class="t2 obSub">' + sub + "</p>" : "") + '<div class="obBody">' + body + "</div></div>";
   }
 
   function weekStrip(t) {
@@ -655,6 +725,13 @@
     wRange: function (el) { S.wRange = el.dataset.v; render(); },
     scan: function () { startScan(); },
     newFromCode: function (el) { S.pendingCode = el.dataset.v; closeModal(); if (route() !== "food/add") location.hash = "#/food/add?meal=" + logMeal(); else render(); var q = document.getElementById("quickName"); if (q) q.focus(); toast("Type it in from the label"); },
+    obNext: function () { var ob = obState(); ob.i++; obSave(); render(); window.scrollTo(0, 0); },
+    obBack: function () { var ob = obState(); ob.i = Math.max(0, ob.i - 1); obSave(); render(); },
+    obPick: function (el) {
+      var ob = obState(), key = el.dataset.k, v = el.dataset.v;
+      ob.a[key] = key === "rate" || (key === "sleep" && v !== "auto") ? Number(v) : v;
+      ob.i++; obSave(); render(); window.scrollTo(0, 0);
+    },
     msView: function () { S.msView = ((S.msView || 0) + 1) % 3; render(); },
     rateKey: function (el) { S.rateKey = el.dataset.v; render(); },
     wMode: function (el) { S.wMode = el.dataset.v; render(); },
@@ -719,10 +796,6 @@
     if (e.target.id === "foodSearch") filterFoods(e.target.value);
     if (e.target.id === "scanGrams" && S.scanned) { var pv = document.getElementById("scanPrev"); if (pv) pv.textContent = scanPreview(S.scanned, L.num(e.target.value) || 0); }
     if (e.target.id === "quickName") e.target.dataset.touched = "1";
-    if (e.target.hasAttribute("data-sug")) {
-      var f = e.target.form, s = L.suggestTargets(f.cur.value, f.goal_lb.value || null);
-      if (L.num(f.cur.value)) { f.kcal_target.value = s.kcal; f.protein_target.value = s.protein; }
-    }
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });
 
@@ -744,18 +817,36 @@
       } catch (e) { err.className = "err"; err.textContent = e.message || String(e); }
       finally { btn.disabled = false; }
     },
+    ob: function (f, fd) {
+      var ob = obState(), a = ob.a, key = f.dataset.k;
+      if (key === "height") {
+        var ft = L.num(val(fd, "ft")), inch = L.num(val(fd, "in")) || 0;
+        if (!ft || ft < 3 || ft > 8 || inch < 0 || inch >= 12) { toast("Enter feet and inches, like 5 and 10", true); return; }
+        a.heightIn = ft * 12 + inch;
+      } else if (key === "display_name") {
+        if (!val(fd, key)) return; a.display_name = val(fd, key);
+      } else {
+        var n = L.num(val(fd, key));
+        var ok = key === "age" ? n >= 13 && n <= 100 : n >= 50 && n <= 1000;
+        if (!ok) { toast(key === "age" ? "Enter your age in years" : "Enter a weight in pounds", true); return; }
+        if (key === "goalLb" && a.goal === "lose" && n >= a.lb) { toast("For losing weight, pick a goal below " + fmt(a.lb) + " lb", true); return; }
+        if (key === "goalLb" && a.goal === "gain" && n <= a.lb) { toast("For gaining, pick a goal above " + fmt(a.lb) + " lb", true); return; }
+        a[key] = n;
+      }
+      ob.i++; obSave(); render(); window.scrollTo(0, 0);
+    },
     onboard: function (f, fd) {
-      var cur = L.num(val(fd, "cur")), t = today();
-      if (!cur || cur < 50 || cur > 1000) { toast("Enter your current weight in pounds", true); return; }
-      var tzv = val(fd, "timezone");
-      try { new Intl.DateTimeFormat("en-US", { timeZone: tzv }); } catch (e) { tzv = "America/New_York"; }
-      var s = L.suggestTargets(cur, L.num(val(fd, "goal_lb")));
+      var a = obState().a, t = today(), pl = obPlan(a); if (!pl) return;
+      var tzv = Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York";
+      var kcal = L.num(val(fd, "kcal_target")) || pl.kcal, need = L.num(val(fd, "sleep_need_h")) || 8;
       S.profile = { user_id: S.user.id };
-      putProfile({ display_name: val(fd, "display_name"), timezone: tzv, goal_lb: L.num(val(fd, "goal_lb")), baseline_lb: cur, baseline_date: t,
-        kcal_target: L.num(val(fd, "kcal_target")), protein_target: L.num(val(fd, "protein_target")),
-        carb_target: Math.round((L.num(val(fd, "kcal_target")) || s.kcal) * 0.4 / 4 / 5) * 5, fat_target: Math.round((L.num(val(fd, "kcal_target")) || s.kcal) * 0.28 / 9 / 5) * 5,
-        sleep_need_h: L.num(val(fd, "sleep_need_h")) || 8, onboarded_at: new Date().toISOString() });
-      put("weights", { date: t, lb: cur, time: clock(), note: "Starting weight" });
+      putProfile({ display_name: a.display_name, timezone: tzv, goal_lb: a.goal === "maintain" ? null : L.num(a.goalLb), baseline_lb: a.lb, baseline_date: t,
+        kcal_target: kcal, protein_target: L.num(val(fd, "protein_target")) || pl.protein,
+        carb_target: kcal === pl.kcal ? pl.carbs : Math.round(kcal * 0.4 / 4 / 5) * 5, fat_target: kcal === pl.kcal ? pl.fat : Math.round(kcal * 0.28 / 9 / 5) * 5,
+        sleep_need_h: need, commit_rate: a.goal === "maintain" ? 0 : a.rate, sex: a.sex, birth_year: new Date().getFullYear() - a.age, height_in: a.heightIn, activity: a.activity,
+        onboarded_at: new Date().toISOString() });
+      put("weights", { date: t, lb: a.lb, time: clock(), note: "Starting weight" });
+      localStorage.removeItem(k("ob")); S.ob = null;
       location.hash = "#/home"; render();
     },
     weight: function (f, fd) {

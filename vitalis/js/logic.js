@@ -107,6 +107,30 @@
     var protein = Math.round(((goal && goal > 0) ? goal : cur) * 0.8 / 5) * 5; // ~0.8 g per lb of goal weight
     return { kcal: Math.max(1200, kcal), protein: Math.max(60, protein) };
   };
+  /** Starting plan from body stats, like MacroFactor / MyFitnessPal: Mifflin-St Jeor BMR x activity, minus the pace.
+   *  a = { sex: "m"|"f"|"x", age, heightIn, lb, activity: 1.2..1.725, goal: "lose"|"maintain"|"gain", goalLb, rate (lb/week) } */
+  L.ACTIVITY = { low: 1.2, light: 1.375, active: 1.55, very: 1.725 };
+  L.planTargets = function (a) {
+    var kg = L.num(a.lb) * 0.4536, cm = L.num(a.heightIn) * 2.54, age = L.num(a.age);
+    if (!kg || !cm || !age) return null;
+    var bmr = 10 * kg + 6.25 * cm - 5 * age + (a.sex === "m" ? 5 : a.sex === "f" ? -161 : -78);
+    var tdee = bmr * (L.ACTIVITY[a.activity] || 1.375);
+    var rate = a.goal === "maintain" ? 0 : Math.max(0, L.num(a.rate) || 0);
+    var delta = rate * 500 * (a.goal === "gain" ? 1 : -1);
+    var floor = a.sex === "m" ? 1500 : 1200;
+    var kcal = Math.max(floor, Math.round((tdee + delta) / 50) * 50);
+    var basis = a.goal !== "maintain" && L.num(a.goalLb) ? L.num(a.goalLb) : L.num(a.lb);
+    var protein = Math.max(60, Math.round(basis * 0.8 / 5) * 5);
+    var fat = Math.round(kcal * 0.28 / 9 / 5) * 5, carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4 / 5) * 5);
+    var gap = L.num(a.goalLb) !== null ? Math.abs(L.num(a.lb) - L.num(a.goalLb)) : 0;
+    return { bmr: Math.round(bmr), maintenance: Math.round(tdee / 50) * 50, kcal: kcal, protein: protein, carbs: carbs, fat: fat,
+             floored: kcal === floor && tdee + delta < floor, weeks: rate > 0 && gap ? Math.ceil(gap / rate) : null };
+  };
+  /** Recommended sleep range by age (National Sleep Foundation). */
+  L.sleepRange = function (age) {
+    age = L.num(age) || 25;
+    return age < 18 ? [8, 10] : age < 26 ? [7, 9] : age < 65 ? [7, 9] : [7, 8];
+  };
   /** Recent distinct foods from the log, newest first. */
   L.recentFoods = function (logRows, limit) {
     var seen = {}, out = [];
