@@ -2,7 +2,7 @@
 // means a signed-in user can only read and write their own rows. Never put the service-role key here.
 window.APP_CONFIG = {
   name: "Vitalis",     // app name; change in one place
-  version: "0.05",
+  version: "0.06",
   theme: "auto",       // default look: "light", "dark" or "auto" (match the phone); users can switch in Settings
   palette: "emerald",  // default colours: ocean | emerald | indigo | graphite | navy
   url: "https://vsbwvorsibamfxcfqkvm.supabase.co",

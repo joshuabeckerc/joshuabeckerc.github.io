@@ -268,11 +268,13 @@
   };
 
   L.TEMPLATES = {
-    Push: ["Bench press", "Incline dumbbell press", "Overhead press", "Lateral raise", "Triceps pushdown"],
-    Pull: ["Lat pulldown", "Barbell row", "Seated cable row", "Face pull", "Biceps curl"],
-    Legs: ["Squat", "Romanian deadlift", "Leg press", "Leg curl", "Calf raise"],
-    Upper: ["Bench press", "Barbell row", "Overhead press", "Lat pulldown", "Biceps curl", "Triceps pushdown"],
-    Lower: ["Squat", "Romanian deadlift", "Leg press", "Leg curl", "Calf raise"],
+    Push: ["Bench press", "Incline dumbbell press", "Overhead press", "Lateral raise", "Cable fly", "Dips", "Triceps pushdown", "Overhead triceps extension"],
+    Pull: ["Pull-ups", "Lat pulldown", "Barbell row", "Seated cable row", "One-arm dumbbell row", "Face pull", "Barbell curl", "Hammer curl"],
+    Legs: ["Squat", "Romanian deadlift", "Leg press", "Walking lunge", "Leg extension", "Leg curl", "Hip thrust", "Calf raise"],
+    Upper: ["Bench press", "Barbell row", "Overhead press", "Lat pulldown", "Incline dumbbell press", "Seated cable row", "Barbell curl", "Triceps pushdown"],
+    Lower: ["Squat", "Romanian deadlift", "Leg press", "Hip thrust", "Leg curl", "Leg extension", "Calf raise", "Hanging leg raise"],
+    "Full body": ["Squat", "Bench press", "Barbell row", "Overhead press", "Romanian deadlift", "Pull-ups", "Plank"],
+    Core: ["Plank", "Hanging leg raise", "Cable crunch", "Ab wheel", "Russian twist"],
     Custom: []
   };
 
