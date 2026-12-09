@@ -277,7 +277,14 @@
   var EX_EXTRA = { "bench press": ["chest", "triceps", "shoulders"], "incline dumbbell press": ["chest", "shoulders", "triceps"], "overhead press": ["shoulders", "triceps"],
     "dumbbell shoulder press": ["shoulders", "triceps"], dips: ["chest", "triceps"], "pull-ups": ["back", "biceps"], "lat pulldown": ["back", "biceps"],
     "barbell row": ["back", "biceps"], "seated cable row": ["back", "biceps"], "one-arm dumbbell row": ["back", "biceps"], "face pull": ["shoulders", "back"],
-    squat: ["legs", "core"], "romanian deadlift": ["legs", "back"], deadlift: ["legs", "back"], plank: ["core"], "hanging leg raise": ["core"] };
+    squat: ["legs", "core"], "romanian deadlift": ["legs", "back"], deadlift: ["legs", "back"], plank: ["core"], "hanging leg raise": ["core"],
+    "back squat": ["legs", "core"], "hack squat": ["legs"], "leg extension": ["legs"], "lying leg curl": ["legs"], "standing calf raise": ["legs"],
+    "chest press (machine)": ["chest", "triceps", "shoulders"], "incline bench (bb)": ["chest", "shoulders", "triceps"], "incline db press (per hand)": ["chest", "shoulders", "triceps"],
+    "db shoulder press": ["shoulders", "triceps"], "db lateral raise": ["shoulders"], "rear-delt cable sweep": ["shoulders", "back"],
+    "seated row": ["back", "biceps"], "chest-supported / seated row": ["back", "biceps"],
+    "rope triceps pushdown": ["triceps"], "overhead triceps ext (rope)": ["triceps"],
+    "preacher curl": ["biceps"], "cable curl": ["biceps"], "hammer / reverse curl": ["biceps"], "wrist (forearm) curl": ["biceps"],
+    "cable crunch": ["core"] };
   L.SPLIT_MUSCLES = { Push: ["chest", "shoulders", "triceps"], Pull: ["back", "biceps"], Legs: ["legs"], Upper: ["chest", "back", "shoulders", "biceps", "triceps"],
     Lower: ["legs", "core"], "Full body": ["chest", "back", "shoulders", "legs"], Core: ["core"] };
   L.musclesFor = function (name) {
@@ -327,6 +334,91 @@
       || splits.filter(function (s) { return s.status === "ready"; })[0] || null;
     return { recovery: rec, splits: splits, pick: pick ? pick.name : null };
   };
+
+
+  // ---- Reports (v0.08): built from the user's own data, no AI. Each line: {k: label, v: value, s: "good"|"ok"|"bad"|"none", note}
+  function trendOn(series, d) { var v = null; series.forEach(function (x) { if (x.date <= d) v = x.trend; }); return v; }
+  function e1Best(sets, ex, from, to) { var b = 0; sets.forEach(function (x) { if (x.exercise === ex && x.date >= from && x.date <= to) { var e = L.est1RM(x.lb, x.reps); if (e && e > b) b = e; } }); return b; }
+  L.dayReport = function (rows, p, d, tz) {
+    var food = rows.food_log.filter(function (r) { return r.date === d; }), tot = L.dayTotals(food), kT = L.num(p.kcal_target) || 0, pT = L.num(p.protein_target) || 0;
+    var lines = [], fixes = [], wins = [];
+    if (!food.length) { lines.push({ k: "Calories", v: "Nothing logged", s: "none" }); fixes.push({ w: 3, t: "Log at least your main meals tomorrow. Even rough entries keep the trend honest." }); }
+    else {
+      var r = kT ? tot.kcal / kT : 1, st = r > 1.1 ? "bad" : r < 0.7 ? "ok" : r >= 0.9 ? "good" : "good";
+      lines.push({ k: "Calories", v: Math.round(tot.kcal).toLocaleString("en-US") + " / " + kT.toLocaleString("en-US"), s: st });
+      if (r > 1.1) fixes.push({ w: 4, t: "You went " + Math.round(tot.kcal - kT) + " kcal over. One normal day fixes it. Don't cut hard tomorrow." });
+      else if (r < 0.7) fixes.push({ w: 4, t: "You ate " + Math.round(kT - tot.kcal) + " kcal under target. Big gaps tend to swing back as overeating, so eat closer to " + kT.toLocaleString("en-US") + "." });
+      else wins.push("Calories on target");
+      var pr = pT ? tot.p / pT : 1;
+      lines.push({ k: "Protein", v: Math.round(tot.p) + " / " + pT + " g", s: pr >= 0.9 ? "good" : pr >= 0.7 ? "ok" : "bad" });
+      if (pr < 0.9) fixes.push({ w: 5 - pr * 2, t: "Protein was " + Math.round(pT - tot.p) + " g short. Add one high-protein item early in the day (Greek yogurt, a shake, chicken)." });
+      else wins.push("Hit your protein");
+    }
+    var ws = L.weightStats(rows.weights, {}), wToday = rows.weights.filter(function (w) { return w.date === d; })[0];
+    if (wToday) {
+      var t0 = trendOn(ws.series, d), t7 = trendOn(ws.series, L.addDays(d, -7)), ch = t0 !== null && t7 !== null ? t0 - t7 : null;
+      lines.push({ k: "Weigh-in", v: L.num(wToday.lb) + " lb", s: "good", note: ch === null ? null : "Average " + (ch <= 0 ? "down " : "up ") + Math.abs(L.round(ch, 1)) + " lb this week" });
+    } else { lines.push({ k: "Weigh-in", v: "Skipped", s: "none" }); fixes.push({ w: 1.5, t: "Weigh in tomorrow morning, after the bathroom and before eating." }); }
+    var lift = rows.sets.filter(function (x) { return x.date === d; }), cardio = rows.cardio.filter(function (x) { return x.date === d; });
+    if (lift.length) { lines.push({ k: "Training", v: (lift[0].workout || "Lift") + " · " + lift.length + " sets", s: "good" }); wins.push("Trained"); }
+    else if (cardio.length) { lines.push({ k: "Training", v: cardio.map(function (c) { return c.kind + " " + Math.round(L.num(c.minutes)) + " min"; }).join(", "), s: "good" }); wins.push("Moved"); }
+    else lines.push({ k: "Training", v: "Rest day", s: "none" });
+    var sl = L.sleepByDay(rows.sleep_log, tz).filter(function (x) { return x.date === d; })[0], need = L.num(p.sleep_need_h) || 8;
+    if (sl) { lines.push({ k: "Sleep", v: L.fmtHours(sl.hours), s: sl.hours >= need - 0.5 ? "good" : sl.hours >= need - 1.5 ? "ok" : "bad" });
+      if (sl.hours < need - 1) { var pat = L.sleepPatterns(rows.sleep_log, tz, need, d, 14); fixes.push({ w: 3, t: "Sleep was " + L.fmtHours(need - sl.hours) + " short." + (pat.suggestBed ? " Aim for bed by " + L.clock12(pat.suggestBed) + " tonight." : "") }); }
+      else wins.push("Slept enough"); }
+    else lines.push({ k: "Sleep", v: "Not logged", s: "none" });
+    var sup = (rows.supps || []).filter(function (x) { return x.active !== false; });
+    if (sup.length) {
+      var took = {}; (rows.supp_log || []).forEach(function (r) { if (r.date === d) took[r.supp_id] = 1; });
+      var nT = sup.filter(function (x) { return took[x.id]; }).length, miss = sup.filter(function (x) { return !took[x.id]; }).map(function (x) { return x.name; });
+      lines.push({ k: "Supplements", v: nT + " of " + sup.length, s: nT === sup.length ? "good" : nT ? "ok" : "bad", note: miss.length && miss.length <= 3 ? "Missed: " + miss.join(", ") : null });
+      if (nT === sup.length) wins.push("Took your supplements");
+      else fixes.push({ w: 1, t: "Missed " + (sup.length - nT) + " supplement" + (sup.length - nT > 1 ? "s" : "") + ". Keep them next to something you use every morning." });
+    }
+    fixes.sort(function (a, b) { return b.w - a.w; });
+    return { date: d, lines: lines, wins: wins, fix: fixes.length ? fixes[0].t : "Nothing to fix. Do the same tomorrow.", score: lines.filter(function (l) { return l.s === "good"; }).length, of: lines.length };
+  };
+  L.weekReport = function (rows, p, end, tz) {
+    var start = L.addDays(end, -6), inW = function (d) { return d >= start && d <= end; }, kT = L.num(p.kcal_target) || 0, pT = L.num(p.protein_target) || 0;
+    var days = [], lines = [], fixes = [], wins = [];
+    for (var i = 0; i < 7; i++) { var d = L.addDays(start, i), f = rows.food_log.filter(function (r) { return r.date === d; }); days.push({ d: d, n: f.length, t: L.dayTotals(f) }); }
+    var logged = days.filter(function (x) { return x.n; }), onT = logged.filter(function (x) { return kT && x.t.kcal >= kT * 0.9 && x.t.kcal <= kT * 1.1; }), pHit = logged.filter(function (x) { return pT && x.t.p >= pT * 0.9; });
+    var avgK = logged.length ? L.average(logged.map(function (x) { return x.t.kcal; })) : null, avgP = logged.length ? L.average(logged.map(function (x) { return x.t.p; })) : null;
+    lines.push({ k: "Food logged", v: logged.length + " of 7 days", s: logged.length >= 6 ? "good" : logged.length >= 4 ? "ok" : "bad" });
+    if (logged.length) {
+      lines.push({ k: "Average calories", v: Math.round(avgK).toLocaleString("en-US") + " / " + kT.toLocaleString("en-US"), s: Math.abs(avgK - kT) <= kT * 0.1 ? "good" : "ok", note: onT.length + " of " + logged.length + " days on target" });
+      lines.push({ k: "Average protein", v: Math.round(avgP) + " / " + pT + " g", s: avgP >= pT * 0.9 ? "good" : avgP >= pT * 0.75 ? "ok" : "bad", note: pHit.length + " of " + logged.length + " days hit" });
+      if (avgP < pT * 0.9) fixes.push({ w: 4, t: "Protein averaged " + Math.round(pT - avgP) + " g short a day. Plan one extra protein serving every day next week." });
+      if (onT.length >= 4) wins.push(onT.length + " days on calorie target");
+    } else fixes.push({ w: 5, t: "Log food on at least 5 days next week so the numbers mean something." });
+    if (logged.length < 5 && logged.length) fixes.push({ w: 3.5, t: "Only " + logged.length + " days logged. Aim for every day, even rough entries." });
+    var ws = L.weightStats(rows.weights, {}), t1 = trendOn(ws.series, end), t0 = trendOn(ws.series, L.addDays(start, -1)), goalRate = L.num(p.commit_rate);
+    if (t1 !== null && t0 !== null) {
+      var ch = t1 - t0, lost = -ch, lose = L.num(p.goal_lb) !== null && L.num(p.goal_lb) < t1;
+      var ok = !lose || goalRate === null || goalRate === 0 ? Math.abs(ch) < 1 : lost >= goalRate * 0.6;
+      lines.push({ k: "Weight average", v: (ch <= 0 ? "↓ " : "↑ ") + Math.abs(L.round(ch, 1)) + " lb", s: ok ? "good" : "ok", note: lose && goalRate ? "Your pace is " + goalRate + " lb a week" : null });
+      if (lose && goalRate && lost >= goalRate * 0.6) wins.push("Weight moving at your pace");
+    } else lines.push({ k: "Weight average", v: "Not enough weigh-ins", s: "none" });
+    var wkSets = rows.sets.filter(function (x) { return inW(x.date); }), liftDays = {}; wkSets.forEach(function (x) { liftDays[x.date] = 1; });
+    var nLift = Object.keys(liftDays).length, prs = [];
+    var exs = {}; wkSets.forEach(function (x) { exs[x.exercise] = 1; });
+    Object.keys(exs).forEach(function (ex) { var now = e1Best(rows.sets, ex, start, end), before = e1Best(rows.sets, ex, "0000-01-01", L.addDays(start, -1)); if (before && now > before) prs.push(ex); });
+    lines.push({ k: "Workouts", v: nLift + " lifts · " + wkSets.length + " sets", s: nLift >= 3 ? "good" : nLift >= 2 ? "ok" : "bad", note: prs.length ? "New best on " + prs.slice(0, 3).join(", ") + (prs.length > 3 ? " and " + (prs.length - 3) + " more" : "") : null });
+    if (prs.length) wins.push(prs.length + " new personal best" + (prs.length === 1 ? "" : "s"));
+    if (nLift < 3) fixes.push({ w: 3, t: "Only " + nLift + " lift" + (nLift === 1 ? "" : "s") + " this week. Put 3 or 4 on your calendar now." });
+    var cm = rows.cardio.filter(function (x) { return inW(x.date); }).reduce(function (a, c) { return a + (L.num(c.minutes) || 0); }, 0);
+    lines.push({ k: "Cardio", v: Math.round(cm) + " min", s: cm >= 150 ? "good" : cm >= 60 ? "ok" : "none", note: cm < 150 ? "150 min a week is the health guideline" : null });
+    var need = L.num(p.sleep_need_h) || 8, sp = L.sleepPatterns(rows.sleep_log, tz, need, end, 7);
+    if (sp.nights) { lines.push({ k: "Sleep", v: L.fmtHours(sp.avg) + " a night", s: sp.avg >= need - 0.5 ? "good" : sp.avg >= need - 1.25 ? "ok" : "bad", note: sp.consistency ? "Bedtime " + sp.consistency : null });
+      if (sp.avg < need - 0.75) fixes.push({ w: 3.2, t: "Sleep averaged " + L.fmtHours(need - sp.avg) + " short." + (sp.suggestBed ? " Aim for bed by " + L.clock12(sp.suggestBed) + "." : "") });
+      else wins.push("Good sleep"); }
+    else lines.push({ k: "Sleep", v: "Not logged", s: "none" });
+    var best = logged.slice().sort(function (a, b) { var da = Math.abs(a.t.kcal - kT) / (kT || 1) - Math.min(1, a.t.p / (pT || 1)), db = Math.abs(b.t.kcal - kT) / (kT || 1) - Math.min(1, b.t.p / (pT || 1)); return da - db; })[0];
+    fixes.sort(function (a, b) { return b.w - a.w; });
+    return { start: start, end: end, lines: lines, wins: wins, days: days, best: best ? best.d : null, focus: fixes.length ? fixes[0].t : "A strong week. Keep the same routine.", score: lines.filter(function (l) { return l.s === "good"; }).length, of: lines.length };
+  };
+  L.clock12 = function (hhmm) { var q = String(hhmm).split(":"), h = +q[0]; return ((h + 11) % 12 + 1) + ":" + q[1] + (h < 12 ? " AM" : " PM"); };
 
   L.TEMPLATES = {
     Push: ["Bench press", "Incline dumbbell press", "Overhead press", "Lateral raise", "Cable fly", "Dips", "Triceps pushdown", "Overhead triceps extension"],
