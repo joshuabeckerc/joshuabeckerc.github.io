@@ -267,6 +267,67 @@
     return out;
   };
 
+
+  // ---- Recovery (ported from the Personal App): each muscle group needs ~48 h after hard sets (core 36 h).
+  L.MUSCLES = ["chest", "back", "shoulders", "biceps", "triceps", "legs", "core"];
+  L.MUSCLE_LABEL = { chest: "Chest", back: "Back", shoulders: "Shoulders", biceps: "Biceps", triceps: "Triceps", legs: "Legs", core: "Core" };
+  L.RECOVER_H = { chest: 48, back: 48, shoulders: 48, biceps: 48, triceps: 48, legs: 48, core: 36 };
+  var LIB_GROUP = { chest: "chest", shoulders: "shoulders", triceps: "triceps", lats: "back", "middle back": "back", "lower back": "back", traps: "back",
+    biceps: "biceps", forearms: "biceps", quadriceps: "legs", hamstrings: "legs", calves: "legs", glutes: "legs", abductors: "legs", adductors: "legs", abdominals: "core" };
+  var EX_EXTRA = { "bench press": ["chest", "triceps", "shoulders"], "incline dumbbell press": ["chest", "shoulders", "triceps"], "overhead press": ["shoulders", "triceps"],
+    "dumbbell shoulder press": ["shoulders", "triceps"], dips: ["chest", "triceps"], "pull-ups": ["back", "biceps"], "lat pulldown": ["back", "biceps"],
+    "barbell row": ["back", "biceps"], "seated cable row": ["back", "biceps"], "one-arm dumbbell row": ["back", "biceps"], "face pull": ["shoulders", "back"],
+    squat: ["legs", "core"], "romanian deadlift": ["legs", "back"], deadlift: ["legs", "back"], plank: ["core"], "hanging leg raise": ["core"] };
+  L.SPLIT_MUSCLES = { Push: ["chest", "shoulders", "triceps"], Pull: ["back", "biceps"], Legs: ["legs"], Upper: ["chest", "back", "shoulders", "biceps", "triceps"],
+    Lower: ["legs", "core"], "Full body": ["chest", "back", "shoulders", "legs"], Core: ["core"] };
+  L.musclesFor = function (name) {
+    var n = String(name || "").toLowerCase();
+    if (EX_EXTRA[n]) return EX_EXTRA[n];
+    var lib = (typeof EXLIB !== "undefined" ? EXLIB : (typeof require === "function" ? (function () { try { return require("./exercises.js"); } catch (e) { return null; } })() : null));
+    var e = lib && lib.find(name), g = e && LIB_GROUP[e.muscle];
+    return g ? [g] : [];
+  };
+  var LEG_CARDIO = { run: 42, basketball: 42, stairs: 30, bike: 24, "incline walk": 18 };
+  /** Hours left before each muscle group is ready. Sessions count as ending at 7 PM local on their date. */
+  L.recovery = function (sets, cardio, nowMs) {
+    var last = {}, why = {}, at = function (d) { return new Date(d + "T19:00:00").getTime(); };
+    (sets || []).forEach(function (r) {
+      if (!r.date || !(Number(r.reps) > 0)) return;
+      L.musclesFor(r.exercise).forEach(function (m) {
+        var ready = at(r.date) + L.RECOVER_H[m] * 3600000;
+        if (!last[m] || ready > last[m]) { last[m] = ready; why[m] = r.workout || "lifting"; }
+      });
+    });
+    (cardio || []).forEach(function (c) {
+      var h = LEG_CARDIO[String(c.kind || "").toLowerCase()], min = Number(c.minutes) || 0;
+      if (!c.date || !h || min < 30) return;
+      var ready = at(c.date) + h * 3600000;
+      if (!last.legs || ready > last.legs) { last.legs = ready; why.legs = String(c.kind).toLowerCase(); }
+    });
+    return L.MUSCLES.map(function (m) {
+      var left = last[m] ? Math.max(0, Math.ceil((last[m] - nowMs) / 3600000)) : 0;
+      return { muscle: m, label: L.MUSCLE_LABEL[m], hoursLeft: left, ready: left === 0, pct: left ? Math.max(0.05, 1 - left / Math.max(L.RECOVER_H[m], left)) : 1, from: why[m] || "" };
+    });
+  };
+  /** Status of every workout and today's pick: all its muscles rested, then the one done longest ago, then list order. */
+  L.recommendSplit = function (sets, cardio, nowMs) {
+    var rec = L.recovery(sets, cardio, nowMs), by = {}, lastDone = {};
+    rec.forEach(function (r) { by[r.muscle] = r; });
+    (sets || []).forEach(function (s) { if (s.workout && (!lastDone[s.workout] || s.date > lastDone[s.workout])) lastDone[s.workout] = s.date; });
+    var names = Object.keys(L.SPLIT_MUSCLES);
+    var splits = names.map(function (n, i) {
+      var ms = L.SPLIT_MUSCLES[n], ready = ms.filter(function (m) { return by[m].ready; }).length;
+      var wait = Math.max.apply(null, ms.map(function (m) { return by[m].hoursLeft; }));
+      return { name: n, muscles: ms, status: ready === ms.length ? "ready" : ready === 0 ? "recovering" : "partly", hoursLeft: wait, lastDone: lastDone[n] || null, order: i };
+    });
+    var cmp = function (a, b) { var x = a.lastDone || "0", y = b.lastDone || "0"; return x < y ? -1 : x > y ? 1 : a.order - b.order; };
+    var main = ["Push", "Pull", "Legs"], used = main.some(function (n) { return lastDone[n]; }) ? main : ["Push", "Pull", "Legs", "Upper", "Lower", "Full body"];
+    var pick = splits.filter(function (s) { return s.status === "ready" && used.indexOf(s.name) >= 0; }).sort(cmp)[0]
+      || splits.filter(function (s) { return s.status === "ready" && s.name !== "Core"; }).sort(cmp)[0]
+      || splits.filter(function (s) { return s.status === "ready"; })[0] || null;
+    return { recovery: rec, splits: splits, pick: pick ? pick.name : null };
+  };
+
   L.TEMPLATES = {
     Push: ["Bench press", "Incline dumbbell press", "Overhead press", "Lateral raise", "Cable fly", "Dips", "Triceps pushdown", "Overhead triceps extension"],
     Pull: ["Pull-ups", "Lat pulldown", "Barbell row", "Seated cable row", "One-arm dumbbell row", "Face pull", "Barbell curl", "Hammer curl"],
