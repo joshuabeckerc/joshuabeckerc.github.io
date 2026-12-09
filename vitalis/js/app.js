@@ -130,8 +130,8 @@
   function applyTheme() {
     var p = themePref(), dark = p === "dark" || (p === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.dataset.theme = dark ? "dark" : "light";
-    document.documentElement.dataset.palette = C.palette || "emerald";
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue("--bgTop").trim() || (dark ? "#10201C" : "#F3F5F8");
+    var pal = C.palette || {}; document.documentElement.dataset.palette = typeof pal === "string" ? pal : (dark ? pal.dark : pal.light) || "violet";
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue("--bgTop").trim() || (dark ? "#141417" : "#F3F5F8");
   }
   applyTheme();
   if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
@@ -235,7 +235,7 @@
 
   // ---------- views ----------
   function renderTabs(r) {
-    var on = { home: "home", food: "food", "food/add": "food", train: "train", weight: "body", sleep: "body", settings: "home" }[r] || "home";
+    var on = { home: "home", food: "food", "food/add": "food", train: "train", weight: "body", logbook: "body", sleep: "body", settings: "home" }[r] || "home";
     function tab(id, href, label) { return '<a class="tab' + (on === id ? " on" : "") + '" href="#/' + href + '">' + svg(id) + label + "</a>"; }
     $tabs.innerHTML = '<div class="in">' + tab("home", "home", "Home") + tab("food", "food", "Food") + '<button class="fab" data-act="fab" aria-label="Log something">' + svg("plus") + "</button>" + tab("train", "train", "Train") + tab("body", "weight", "Body") + "</div>";
   }
@@ -263,8 +263,8 @@
     return s.concat(S.user ? ["sleep", "plan"] : ["sleep", "plan", "account"]);
   }
   function obPlan(a) { return L.planTargets({ sex: a.sex, age: a.age, heightIn: a.heightIn, lb: a.lb, activity: a.activity, goal: a.goal, goalLb: a.goalLb, rate: a.rate }); }
-  function opt(key, v, title, desc, on) {
-    return '<button class="opt' + (on ? " on" : "") + '" data-act="obPick" data-k="' + key + '" data-v="' + esc(String(v)) + '"><b>' + title + "</b>" + (desc ? "<span>" + desc + "</span>" : "") + "</button>";
+  function opt(key, v, title, desc, on, side) {
+    return '<button class="opt' + (on ? " on" : "") + (side ? " hasSide" : "") + '" data-act="obPick" data-k="' + key + '" data-v="' + esc(String(v)) + '"><b>' + title + "</b>" + (desc ? "<span>" + desc + "</span>" : "") + (side ? '<em class="side">' + side + "</em>" : "") + "</button>";
   }
   function obInput(key, label, a, attrs) {
     return '<form class="f" data-form="ob" data-k="' + key + '"><input class="big" name="' + key + '" value="' + esc(a[key] === undefined || a[key] === null ? "" : String(a[key])) + '" ' + attrs + ' autofocus>' +
@@ -298,32 +298,32 @@
       '<div class="obStep">Step ' + i + " of " + total + "</div>";
     var q = "", sub = "", body = "";
     if (step === "name") { q = "What should we call you?"; body = obInput("display_name", "First name is fine", a, 'autocomplete="given-name" required'); }
-    else if (step === "sex") { q = "What sex should we use for the calorie math?"; sub = "Men and women burn energy a little differently at rest. That's the only place this is used.";
+    else if (step === "sex") { q = "What sex should we use for the calorie math?"; 
       body = opt("sex", "m", "Male", "", a.sex === "m") + opt("sex", "f", "Female", "", a.sex === "f") + opt("sex", "x", "Prefer not to say", "We'll use an average of the two", a.sex === "x"); }
-    else if (step === "age") { q = "How old are you" + (name ? ", " + name : "") + "?"; sub = "Calorie burn and sleep needs both change with age."; body = obInput("age", "Years", a, 'inputmode="numeric" required'); }
-    else if (step === "height") { q = "How tall are you?"; sub = "Height helps estimate what you burn at rest.";
+    else if (step === "age") { q = "How old are you" + (name ? ", " + name : "") + "?";  body = obInput("age", "Years", a, 'inputmode="numeric" required'); }
+    else if (step === "height") { q = "How tall are you?"; 
       var ft = a.heightIn ? Math.floor(a.heightIn / 12) : "", inch = a.heightIn ? Math.round(a.heightIn % 12) : "";
       body = '<form class="f" data-form="ob" data-k="height"><div class="f2"><label class="fl">Feet<input class="big" name="ft" inputmode="numeric" value="' + ft + '" required autofocus></label>' +
         '<label class="fl">Inches<input class="big" name="in" inputmode="numeric" value="' + inch + '"></label></div><button class="btn fill wide" type="submit">Continue</button></form>'; }
-    else if (step === "weight") { q = "What do you weigh right now?"; sub = "Morning, after the bathroom, is the most consistent time. A rough number is fine today."; body = obInput("lb", "Pounds", a, 'inputmode="decimal" required'); }
-    else if (step === "activity") { q = "How active is a normal day?"; sub = "Count your job, walking and workouts together.";
+    else if (step === "weight") { q = "What do you weigh right now?";  body = obInput("lb", "Pounds", a, 'inputmode="decimal" required'); }
+    else if (step === "activity") { q = "How active is a normal day?"; 
       body = opt("activity", "low", "Mostly sitting", "Desk or classes, under ~5k steps", a.activity === "low") +
         opt("activity", "light", "Lightly active", "Some walking, 1–3 workouts a week", a.activity === "light") +
         opt("activity", "active", "Active", "On your feet a lot or 3–5 workouts a week", a.activity === "active") +
         opt("activity", "very", "Very active", "Physical job or hard training most days", a.activity === "very"); }
     else if (step === "goal") { q = "What's your goal?";
       body = opt("goal", "lose", "Lose weight", "", a.goal === "lose") + opt("goal", "maintain", "Stay where I am", "", a.goal === "maintain") + opt("goal", "gain", "Gain weight", "Build muscle or put on size", a.goal === "gain"); }
-    else if (step === "goalLb") { q = "What weight are you aiming for?"; sub = "We split the way there into 10 milestones so progress feels close."; body = obInput("goalLb", "Pounds", a, 'inputmode="decimal" required'); }
+    else if (step === "goalLb") { q = "What weight are you aiming for?";  body = obInput("goalLb", "Pounds", a, 'inputmode="decimal" required'); }
     else if (step === "pace") {
       var lose = a.goal === "lose", paces = lose ? [[0.5, "Relaxed", "Easiest to stick to. Hardly feels like a diet."], [1, "Steady", "Most people's sweet spot. Recommended."], [1.5, "Faster", "Noticeable hunger. Keep protein high."], [2, "Aggressive", "Hard to keep up. Best for short stretches."]]
         : [[0.25, "Lean", "Slow gain, mostly muscle if you lift."], [0.5, "Steady", "Recommended for most people."], [1, "Fast", "More fat comes with it."]];
-      q = "How fast do you want to go?"; sub = "Per week. Slower is easier to keep up.";
+      q = "How fast do you want to go?"; 
       body = paces.map(function (p) {
         var pl = obPlan(Object.assign({}, a, { rate: p[0] }));
-        return opt("rate", p[0], p[0] + " lb/week · " + p[1], p[2] + (pl ? " About " + fmt(pl.kcal, 0) + " kcal a day" + (pl.weeks ? ", goal in " + pl.weeks + " weeks" : "") + "." : ""), a.rate === p[0]);
+        return opt("rate", p[0], p[1] + " · " + p[0] + " lb/wk", p[2], a.rate === p[0], pl ? "<b>" + fmt(pl.kcal, 0) + "</b>kcal/day" + (pl.weeks ? "<i>" + pl.weeks + " wks</i>" : "") : "");
       }).join(""); }
     else if (step === "sleep") {
-      var rg = L.sleepRange(a.age); q = "How much sleep do you want to aim for?"; sub = "For your age, " + rg[0] + "–" + rg[1] + " hours is the recommended range.";
+      var rg = L.sleepRange(a.age); q = "How much sleep do you want to aim for?"; sub = '<span class="rangeChip">Recommended for your age: ' + rg[0] + "–" + rg[1] + " hours</span>";
       body = opt("sleep", 7, "7 hours", "The minimum for most adults. Fine if you wake up rested without an alarm.", a.sleep === 7) +
         opt("sleep", 8, "8 hours", "Recommended for most people. Better recovery, mood and focus.", a.sleep === 8) +
         opt("sleep", 9, "9 hours", "If you train hard, are under 25, or often feel tired in the afternoon.", a.sleep === 9) +
@@ -334,25 +334,27 @@
       if (!pl) { body = '<div class="empty">Something\'s missing. Go back and check your answers.</div>'; }
       else {
         var gDate = pl.weeks ? new Date(Date.now() + pl.weeks * 7 * 864e5).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
-        var why = a.goal === "maintain" ? "That's about what you burn in a day, so your weight stays steady." :
-          "You burn about " + fmt(pl.maintenance, 0) + " a day. Eating " + fmt(Math.abs(pl.maintenance - pl.kcal), 0) + " " + (a.goal === "gain" ? "more" : "less") + " a day " + (a.goal === "gain" ? "gains" : "loses") + " about " + a.rate + " lb a week" + (gDate ? ", reaching " + fmt(L.num(a.goalLb)) + " lb around " + gDate : "") + ".";
-        body = '<form class="f" data-form="onboard"><div class="sheet center"><div class="lab">Daily calories</div><div class="big">' + fmt(pl.kcal, 0) + '</div><div class="t2">' + why + "</div>" +
-          (pl.floored ? '<div class="t2 warn">We kept you at a safe minimum, so it may go a bit slower than that pace.</div>' : "") +
+        var diff = Math.abs(pl.maintenance - pl.kcal);
+        var facts = [["You burn", fmt(pl.maintenance, 0) + " kcal/day"]];
+        if (a.goal !== "maintain") facts.push([a.goal === "gain" ? "Surplus" : "Deficit", (a.goal === "gain" ? "+" : "−") + fmt(diff, 0) + " kcal/day"], ["Pace", a.rate + " lb/week"]);
+        if (gDate) facts.push(["Reach " + fmt(L.num(a.goalLb)) + " lb", gDate]);
+        facts.push(["Sleep goal", need + " hours"]);
+        body = '<form class="f" data-form="onboard"><div class="sheet center"><div class="lab">Daily calories</div><div class="big">' + fmt(pl.kcal, 0) + "</div>" +
           '<div class="hs3 obMacros"><div><div class="lab">Protein</div><div class="v">' + pl.protein + ' g</div></div><div><div class="lab">Carbs</div><div class="v">' + pl.carbs + ' g</div></div><div><div class="lab">Fat</div><div class="v">' + pl.fat + " g</div></div></div>" +
-          '<div class="row sp obSleep"><span class="t2">Sleep goal</span><b>' + need + " hours a night</b></div></div>" +
+          '<div class="facts">' + facts.map(function (f) { return '<div class="fact"><span>' + f[0] + "</span><b>" + esc(f[1]) + "</b></div>"; }).join("") + "</div>" +
+          (pl.floored ? '<div class="warnBox">Kept at a safe minimum, so it may go a little slower.</div>' : "") + "</div>" +
           '<details class="sheet"><summary>Adjust the numbers</summary><div class="f2" style="margin-top:10px"><label class="fl">Calories<input name="kcal_target" inputmode="numeric" value="' + pl.kcal + '"></label>' +
           '<label class="fl">Protein (g)<input name="protein_target" inputmode="numeric" value="' + pl.protein + '"></label></div>' +
           '<label class="fl">Sleep (hours)<input name="sleep_need_h" inputmode="decimal" value="' + need + '"></label></details>' +
-          '<div class="hint">An estimate to start from, not medical advice. ' + esc(C.name) + " gets more accurate as you log.</div>" +
-          '<button class="btn fill wide" type="submit">' + (S.user ? "Start tracking" : "Looks good") + "</button></form>";
+                    '<button class="btn fill wide" type="submit">' + (S.user ? "Start tracking" : "Looks good") + "</button></form>";
       }
     }
     else if (step === "account") {
       q = "Save your plan"; sub = "Create your account so your progress is saved on every device.";
       body = '<form class="sheet f" data-form="obAccount"><label class="fl">First name<input name="name" value="' + esc(a.display_name || "") + '" autocomplete="given-name" required></label>' +
         '<label class="fl">Email<input name="email" type="email" autocomplete="email" required></label>' +
-        '<label class="fl">Password<input name="password" type="password" minlength="6" autocomplete="new-password" required></label>' +
-        '<label class="fl">Confirm password<input name="password2" type="password" minlength="6" autocomplete="new-password" required></label>' +
+        '<label class="fl">Password<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>' +
+        '<label class="fl">Confirm password<input name="password2" type="password" minlength="8" autocomplete="new-password" required></label>' +
         '<div class="err" id="authErr"></div><button class="btn fill wide" type="submit">Create account</button></form>';
     }
     return h + "<h2 class=\"obQ\">" + q + "</h2>" + (sub ? '<p class="t2 obSub">' + sub + "</p>" : "") + '<div class="obBody">' + body + "</div></div>";
@@ -422,27 +424,30 @@
   function dayNav(d, t) {
     return '<span class="daychip"><button data-act="foodDay" data-v="-1" aria-label="Previous day">‹</button><span>' + esc(prettyDate(d)) + '</span><button data-act="foodDay" data-v="1" aria-label="Next day"' + (d >= t ? " disabled" : "") + ">›</button></span>";
   }
+  var MEAL_TINT = { Breakfast: "#F2A33A", Lunch: "#2FB58A", Dinner: "#6C5CE7", Snack: "#E8598B" };
   function vFood() {
-    var p = S.profile, t = today(), d = S.foodDate || t, rows = foodOn(d), tot = L.dayTotals(rows), target = L.num(p.kcal_target) || 0, left = target - tot.kcal;
-    var h = header("Food", dayNav(d, t));
-    function mcol(label, v, tg, color) { return '<div><div class="t2">' + label + '</div><div class="v">' + fmt(v, 0) + (tg ? "/" + fmt(tg, 0) : "") + " g</div>" + trackBar(tg ? v / tg : 0, color) + "</div>"; }
-    h += '<div class="sheet"><div class="row sp" style="align-items:flex-end"><div><div class="lab">' + (left >= 0 ? "Calories left" : "Calories over") + '</div><div class="big' + (left < 0 ? " warn" : "") + '">' + fmt(Math.abs(left), 0) + '</div></div><div class="t2 right">' + fmt(tot.kcal, 0) + " eaten<br>of " + fmt(target, 0) + "</div></div>" +
-      trackBar(target ? tot.kcal / target : 0, left < 0 ? "var(--warm)" : "var(--accent)") +
-      '<div class="mgrid">' + mcol("Protein", tot.p, L.num(p.protein_target), "var(--protein)") + mcol("Carbs", tot.c, L.num(p.carb_target), "var(--carbs)") + mcol("Fat", tot.f, L.num(p.fat_target), "var(--fat)") + "</div></div>";
+    var p = S.profile, t = today(), d = S.foodDate || t, rows = foodOn(d), tot = L.dayTotals(rows), target = L.num(p.kcal_target) || 0;
+    var h = header("Food", dayNav(d, t)) + calorieCard(p, tot);
+    // last 7 days against the target
+    var bars = "", hit = 0;
+    for (var i = 6; i >= 0; i--) {
+      var dd = L.addDays(d, -i), k = L.dayTotals(foodOn(dd)).kcal, pct = target ? Math.min(1.25, k / target) : 0, over = target && k > target * 1.05, ok = k && !over;
+      if (ok) hit++;
+      bars += '<button class="kbar' + (dd === d ? " sel" : "") + '" data-act="pickDay" data-d="' + dd + '"><span class="kcol"><i class="' + (over ? "over" : k ? "ok" : "") + '" style="height:' + Math.max(k ? 6 : 0, pct / 1.25 * 100).toFixed(0) + '%"></i></span><b>' + new Date(L.dayNumber(dd) * 864e5).toLocaleDateString("en-US", { weekday: "narrow", timeZone: "UTC" }) + "</b></button>";
+    }
+    h += '<div class="sheet"><div class="cardHead"><h3>This week</h3><span class="chip">' + hit + "/7 on target</span></div><div class=\"kbars\"><span class=\"kline\"></span>" + bars + "</div></div>";
     var yRows = foodOn(L.addDays(d, -1));
     MEALS.forEach(function (m) {
       var mr = rows.filter(function (r) { return (MEALS.indexOf(r.meal) >= 0 ? r.meal : "Snack") === m; }).sort(function (a, b) { return (a.time || "") < (b.time || "") ? -1 : 1; });
-      var ym = yRows.filter(function (r) { return r.meal === m; });
-      if (!mr.length) {
-        h += '<div class="sheet"><div class="row">' + icon(MEAL_IC[m][0], "c2") + '<div class="grow"><div class="t1">' + m + '</div><div class="t2">Nothing yet</div></div></div><div class="row" style="margin-top:12px;gap:8px"><a class="btn fill grow" href="#/food/add?meal=' + m + '">+ Add food</a>' +
-          (ym.length ? '<button class="btn grow" data-act="copyMeal" data-v="' + m + '">Copy yesterday</button>' : "") + "</div></div>";
-        return;
-      }
-      var mt = L.dayTotals(mr);
-      h += '<details class="sheet"' + (S.openMeal === m ? " open" : "") + ' data-meal="' + m + '"><summary class="row">' + icon(MEAL_IC[m][0], MEAL_IC[m][1]) + '<div class="grow"><div class="t1">' + m + '</div><div class="t2">' + esc(clock12(mr[0].time)) + (mr[0].time ? " · " : "") + mr.length + " food" + (mr.length === 1 ? "" : "s") + " · " + fmt(mt.p, 0) + ' g protein</div></div><span class="t1 num">' + fmt(mt.kcal, 0) + "</span>" + svg("chevD", "chev") + "</summary>" +
-        '<div class="list" style="margin-top:10px;padding-left:50px">' + mr.map(function (r) {
-          return '<div class="row sp"><div><div class="t1">' + esc(r.name) + '</div><div class="t2 num">' + (r.grams ? fmt(L.num(r.grams), 0) + " g · " : "") + fmt(L.num(r.p), 0) + "P " + fmt(L.num(r.c), 0) + "C " + fmt(L.num(r.f), 0) + 'F</div></div><div class="row" style="gap:6px"><span class="t2 num">' + fmt(L.num(r.kcal), 0) + '</span><button class="x" data-act="del" data-t="food_log" data-id="' + r.id + '" aria-label="Delete">×</button></div></div>';
-        }).join("") + '<div><a class="link" href="#/food/add?meal=' + m + '">+ Add food</a></div></div></details>';
+      var ym = yRows.filter(function (r) { return r.meal === m; }), mt = L.dayTotals(mr);
+      h += '<div class="sheet meal" style="--mc:' + MEAL_TINT[m] + '"><div class="mealHead"><span class="mic">' + svg(MEAL_IC[m][0]) + '</span><div class="grow"><div class="mname">' + m + "</div>" +
+        (mr.length ? '<div class="mmac"><span class="p">' + fmt(mt.p, 0) + 'P</span><span class="c">' + fmt(mt.c, 0) + 'C</span><span class="f">' + fmt(mt.f, 0) + "F</span></div>" : "") + "</div>" +
+        (mr.length ? '<div class="mk"><b>' + fmt(mt.kcal, 0) + "</b>kcal</div>" : "") + '<a class="madd" href="#/food/add?meal=' + m + '" aria-label="Add to ' + m + '">' + svg("plus") + "</a></div>";
+      if (mr.length) h += '<div class="mlist">' + mr.map(function (r) {
+          return '<div class="mrow"><div class="grow"><div class="t1">' + esc(r.name) + '</div><div class="msub">' + (r.grams ? fmt(L.num(r.grams), 0) + " g · " : "") + fmt(L.num(r.p), 0) + " g protein</div></div><b class=\"num\">" + fmt(L.num(r.kcal), 0) + '</b><button class="x" data-act="del" data-t="food_log" data-id="' + r.id + '" aria-label="Delete">×</button></div>';
+        }).join("") + "</div>";
+      else if (ym.length) h += '<button class="btn ghost wide mcopy" data-act="copyMeal" data-v="' + m + '">Copy yesterday\'s ' + m.toLowerCase() + "</button>";
+      h += "</div>";
     });
     return h;
   }
@@ -525,11 +530,34 @@
       }).join("") + "</div>";
     } else h += '<div class="empty" style="margin-top:8px">Set a goal to see when you\'ll reach each milestone.</div>';
     h += '<div class="hint" style="margin-top:8px">Commitment is the rate you set in Settings. Current is your last 3 weeks. Overall is since you started.</div></div>';
-    // 6. Logbook
+    // 6. Logbook (Happy Scale style, like the Personal App): last 7 weigh-ins, full list on its own screen
+    h += '<div class="sheet"><div class="cardHead"><h3>Logbook</h3><a class="chip" href="#/logbook">See all</a></div>' + logRows(ws, 7, false) + "</div>";
+    return h;
+  }
+
+
+  // ---------- Logbook ----------
+  var WDN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  function logRows(ws, limit, months) {
+    var tr = {}; ws.series.forEach(function (x) { tr[x.date] = x.trend; });
     var list = S.rows.weights.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.time || "") < (b.time || "") ? 1 : -1; });
-    h += '<details class="sheet"><summary class="row sp"><h3>Logbook</h3><span class="row t2" style="gap:6px">' + list.length + svg("chevD", "chev") + '</span></summary><div class="list" style="margin-top:10px">' + list.slice(0, 60).map(function (w) {
-      return '<div class="row sp"><div><div class="t1 num">' + fmt(L.num(w.lb)) + ' lb</div><div class="t2">' + esc(prettyDate(w.date)) + (w.time ? " · " + esc(clock12(w.time)) : "") + (w.note ? " · " + esc(w.note) : "") + '</div></div><button class="x" data-act="del" data-t="weights" data-id="' + w.id + '" aria-label="Delete">×</button></div>';
-    }).join("") + "</div></details>";
+    if (!list.length) return '<div class="empty">No weigh-ins yet.</div>';
+    var rate = function (d) { var a = tr[d], b = trendAt(ws.series, L.addDays(d, -7)); return a === undefined || b === null || b === undefined ? null : a - b; };
+    var h = '<div class="lbook"><div class="lhead"><span>Date</span><span>Weight</span><span>Average</span><span>Week</span></div>', lastM = "";
+    list.slice(0, limit).forEach(function (w) {
+      var p = w.date.split("-"), wd = WDN[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()], mk = p[0] + p[1], r = rate(w.date);
+      if (months && mk !== lastM) { h += '<div class="lmonth">' + MON[+p[1] - 1] + " " + p[0] + "</div>"; lastM = mk; }
+      var rv = r === null ? null : Math.round(r * 10) / 10;
+      h += '<button class="lrow" data-act="editWeight" data-id="' + esc(w.id) + '"><span class="ld"><b>' + (+p[2]) + "</b>" + wd + (months ? "" : " · " + MON[+p[1] - 1].slice(0, 3)) + "</span><span>" + fmt(L.num(w.lb)) + '</span><span class="lavg">' + (tr[w.date] !== undefined ? fmt(tr[w.date]) : "–") + "</span><span>" +
+        (rv === null ? '<span class="lrate">–</span>' : rv === 0 ? '<span class="lrate">0.0</span>' : '<span class="lrate ' + (rv > 0 ? "up" : "down") + '">' + (rv > 0 ? "↑ " : "↓ ") + fmt(Math.abs(rv), 1) + "</span>") + "</span>" +
+        (w.note ? '<span class="lnote">' + esc(w.note) + "</span>" : "") + "</button>";
+    });
+    return h + "</div>";
+  }
+  function vLogbook() {
+    var ws = weightStats(), n = S.lbN || 120;
+    var h = '<a class="back" href="#/weight">‹ Weight</a>' + header("Logbook", '<button class="chip" data-act="logWeight">+ Log</button>') + '<div class="sheet">' + logRows(ws, n, true) + "</div>";
+    if (S.rows.weights.length > n) h += '<button class="btn wide" data-act="lbMore">Show older</button>';
     return h;
   }
 
@@ -595,9 +623,22 @@
   function vTrain() {
     var t = today(), w = currentWorkout(), h = header("Train", '<span class="chip">' + esc(L.dayLabel(t)) + "</span>");
     if (!w) {
-      var lastByName = {}; sessions().forEach(function (x) { if (!lastByName[x.workout]) lastByName[x.workout] = x.date; });
-      h += '<div class="sheet"><div class="cardHead"><h3>Start a workout</h3></div><div class="list">' + Object.keys(L.TEMPLATES).map(function (n) {
-        return '<button class="row" style="all:unset;display:flex;align-items:center;gap:12px;cursor:pointer;width:100%" data-act="startW" data-v="' + n + '">' + icon("dumbbell", "c3") + '<div class="grow"><div class="t1">' + n + '</div><div class="t2">' + (L.TEMPLATES[n].length ? esc(L.TEMPLATES[n].slice(0, 3).join(", ")) + (L.TEMPLATES[n].length > 3 ? "…" : "") : "Build your own") + (lastByName[n] ? " · last " + esc(L.dayLabel(lastByName[n])) : "") + "</div></div>" + svg("chevR", "chev") + "</button>";
+      var rs = L.recommendSplit(S.rows.sets, S.rows.cardio, Date.now()), pick = rs.splits.filter(function (x) { return x.name === rs.pick; })[0];
+      var when = function (d) { if (!d) return "Not yet"; var n = L.dayNumber(t) - L.dayNumber(d); return n === 0 ? "Today" : n === 1 ? "Yesterday" : n < 7 ? n + " days ago" : L.dayLabel(d); };
+      var musc = function (ms) { return ms.map(function (m) { return L.MUSCLE_LABEL[m]; }).join(", "); };
+      if (pick) h += '<div class="sheet upNext"><div class="lab">Up next</div><div class="big">' + esc(pick.name) + '</div><div class="facts"><div class="fact"><span>Trains</span><b>' + musc(pick.muscles) + '</b></div><div class="fact"><span>Last done</span><b>' + when(pick.lastDone) + "</b></div></div>" +
+        '<button class="btn fill wide" style="margin-top:14px" data-act="startW" data-v="' + esc(pick.name) + '">Start ' + esc(pick.name) + "</button></div>";
+      else { var soon = rs.splits.filter(function (x) { return x.name !== "Core"; }).sort(function (x, y) { return x.hoursLeft - y.hoursLeft; })[0];
+        h += '<div class="sheet upNext"><div class="lab">Today</div><div class="big">Rest day</div><div class="facts"><div class="fact"><span>Next ready</span><b>' + esc(soon.name) + " in " + soon.hoursLeft + " h</b></div></div></div>"; }
+      var nReady = rs.recovery.filter(function (r) { return r.ready; }).length;
+      h += '<div class="sheet"><div class="cardHead"><h3>Recovery</h3><span class="chip">' + nReady + " of " + rs.recovery.length + ' ready</span></div><div class="rgrid">' + rs.recovery.map(function (r) {
+        var col = r.ready ? "var(--good)" : r.pct > 0.5 ? "var(--warm)" : "var(--bad)";
+        return '<div class="rcell">' + ring(r.pct, 58, 6, col, r.ready ? '<span class="rok">' + svg("check") + "</span>" : '<b class="rh">' + r.hoursLeft + "h</b>") + '<div class="rl">' + r.label + "</div></div>";
+      }).join("") + "</div></div>";
+      var stTxt = { ready: "Ready", partly: "Partly rested", recovering: "Resting" };
+      h += '<div class="sheet"><div class="cardHead"><h3>All workouts</h3></div><div class="list">' + rs.splits.concat([{ name: "Custom", status: "", muscles: [] }]).map(function (x) {
+        return '<button class="row wrow" data-act="startW" data-v="' + esc(x.name) + '">' + icon("dumbbell", "c3") + '<div class="grow"><div class="t1">' + esc(x.name) + '</div><div class="wsub">' + (x.muscles.length ? musc(x.muscles) : "Build your own") + "</div></div>" +
+          (x.status ? '<span class="spill ' + x.status + '">' + stTxt[x.status] + (x.status !== "ready" ? " · " + x.hoursLeft + "h" : "") + "</span>" : "") + svg("chevR", "chev") + "</button>";
       }).join("") + "</div></div>";
     } else {
       var all = S.rows.sets, todays = setsOn(t);
@@ -617,13 +658,25 @@
     var cToday = S.rows.cardio.filter(function (c) { return c.date === t; });
     h += '<form class="sheet f" data-form="cardio"><div class="row">' + icon("run", "c1") + "<h3>Cardio</h3></div>" + (cToday.length ? '<div class="list">' + cToday.map(function (c) { return '<div class="row sp"><span>' + esc(c.kind) + " · " + fmt(L.num(c.minutes), 0) + " min" + (c.miles ? " · " + fmt(L.num(c.miles), 2) + " mi" : "") + '</span><button class="x" type="button" data-act="del" data-t="cardio" data-id="' + c.id + '" aria-label="Delete">×</button></div>'; }).join("") + "</div>" : "") +
       '<div class="f3"><select name="kind" aria-label="Kind"><option>Walk</option><option>Incline walk</option><option>Run</option><option>Bike</option><option>Basketball</option><option>Stairs</option><option>Other</option></select><input name="minutes" inputmode="numeric" placeholder="min" required aria-label="Minutes"><input name="miles" inputmode="decimal" placeholder="mi (opt)" aria-label="Miles"></div><button class="btn fill wide" type="submit">Log cardio</button></form>';
+    // Progress by body part: every exercise you've logged, grouped, with its trend at a glance
+    var PG = { chest: "Chest", back: "Back", shoulders: "Shoulders", biceps: "Arms", triceps: "Arms", legs: "Legs", core: "Core" }, groups = {};
     var exs = {}; S.rows.sets.forEach(function (s) { exs[s.exercise] = (exs[s.exercise] || 0) + 1; });
-    var exNames = Object.keys(exs).sort(function (a, b) { return exs[b] - exs[a]; });
-    if (exNames.length) {
-      var pe = S.progEx && exs[S.progEx] ? S.progEx : exNames[0], prog = L.exerciseProgress(S.rows.sets, pe), best = prog.reduce(function (a, q) { return !a || q.e1rm > a.e1rm ? q : a; }, null);
-      h += '<div class="sheet"><div class="cardHead"><h3>Progress</h3></div><select data-act-change="progEx" aria-label="Exercise">' + exNames.map(function (n) { return "<option" + (n === pe ? " selected" : "") + ">" + esc(n) + "</option>"; }).join("") + "</select>" +
-        (best ? '<div class="t2" style="margin-top:8px">Best: ' + fmt(L.num(best.lb), 1) + " × " + best.reps + " on " + esc(L.dayLabel(best.date)) + " (est. 1-rep max " + fmt(best.e1rm, 0) + " lb)</div>" : "") +
-        (prog.length > 1 ? ecBox("ecStrength", 220, strengthSpec(prog), lineChart([], prog.map(function (q) { return { date: q.date, y: q.e1rm }; }), { dp: 0, label: "Estimated 1-rep max" })) : "") + "</div>";
+    Object.keys(exs).forEach(function (n) { var g = PG[L.musclesFor(n)[0]] || "Other"; (groups[g] = groups[g] || []).push(n); });
+    var gOrder = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Core", "Other"].filter(function (g) { return groups[g]; });
+    if (gOrder.length) {
+      var pg = S.progGroup && groups[S.progGroup] ? S.progGroup : gOrder[0];
+      h += '<div class="sheet"><div class="cardHead"><h3>Progress</h3></div><div class="chips gchips">' + gOrder.map(function (g) { return '<button class="chip' + (g === pg ? " on" : "") + '" data-act="progGroup" data-v="' + g + '">' + g + "</button>"; }).join("") + '</div><div class="plist">' +
+        groups[pg].sort(function (a, b) { return exs[b] - exs[a]; }).map(function (n) {
+          var pr = L.exerciseProgress(S.rows.sets, n); if (!pr.length) return "";
+          var best = pr.reduce(function (a, q) { return !a || q.e1rm > a.e1rm ? q : a; }, null), first = pr[0].e1rm, lastP = pr[pr.length - 1];
+          var ch = pr.length > 1 && first ? Math.round((lastP.e1rm - first) / first * 100) : null, open = S.progEx === n;
+          var ys = pr.slice(-20).map(function (q) { return q.e1rm; }), mn = Math.min.apply(null, ys), mx = Math.max.apply(null, ys);
+          var spark = ys.length > 1 ? '<svg class="spark" viewBox="0 0 80 28" preserveAspectRatio="none"><polyline points="' + ys.map(function (y, i) { return (i / (ys.length - 1) * 78 + 1).toFixed(1) + "," + (mx === mn ? 14 : 26 - (y - mn) / (mx - mn) * 24).toFixed(1); }).join(" ") + '"/></svg>' : "";
+          return '<div class="prow' + (open ? " open" : "") + '"><button class="prowBtn" data-act="progEx" data-v="' + esc(n) + '">' + exThumb(n) + '<div class="grow"><div class="t1">' + esc(n) + '</div><div class="pbest">Best ' + fmt(L.num(best.lb), 1) + " × " + best.reps + "</div></div>" + spark +
+            (ch === null ? "" : '<span class="pch ' + (ch > 0 ? "up" : ch < 0 ? "down" : "") + '">' + (ch > 0 ? "+" : "") + ch + "%</span>") + "</button>" +
+            (open ? '<div class="pdetail"><div class="facts"><div class="fact"><span>Est. 1-rep max</span><b>' + fmt(best.e1rm, 0) + ' lb</b></div><div class="fact"><span>Sessions</span><b>' + pr.length + '</b></div><div class="fact"><span>Last</span><b>' + fmt(L.num(lastP.lb), 1) + " × " + lastP.reps + ", " + esc(L.dayLabel(lastP.date)) + "</b></div></div>" +
+              (pr.length > 1 ? ecBox("ecStrength", 200, strengthSpec(pr), lineChart([], pr.map(function (q) { return { date: q.date, y: q.e1rm }; }), { dp: 0, label: "Estimated 1-rep max" })) : "") + "</div>" : "") + "</div>";
+        }).join("") + "</div></div>";
     }
     var hist = sessions().filter(function (x) { return x.date !== t; }).slice(0, 12);
     h += '<div class="sheet"><h3 style="margin-bottom:8px">History</h3><div class="list">' + (hist.length ? hist.map(function (x) {
@@ -665,9 +718,10 @@
     var inp = d.querySelector("input"); if (inp) setTimeout(function () { inp.focus(); }, 50);
   }
   function closeModal() { stopScan(); var s = document.getElementById("scrim"); if (s) s.remove(); }
-  function weightModal() {
-    var t = today();
-    openModal('<form class="f" data-form="weight"><h3>Log weight</h3><div class="f2"><label class="fl">Weight (lb)<input name="lb" inputmode="decimal" required placeholder="e.g. 184.6"></label><label class="fl">Date<input name="date" type="date" value="' + t + '" max="' + t + '"></label></div><label class="fl">Note<input name="note" placeholder="optional"></label><button class="btn fill wide" type="submit">Save weigh-in</button></form>');
+  function weightModal(id) {
+    var t = today(), w = id ? S.rows.weights.filter(function (x) { return x.id === id; })[0] : null;
+    openModal('<form class="f" data-form="weight">' + (w ? '<input type="hidden" name="id" value="' + esc(w.id) + '">' : "") + "<h3>" + (w ? "Edit weigh-in" : "Log weight") + '</h3><div class="f2"><label class="fl">Weight (lb)<input name="lb" inputmode="decimal" required placeholder="e.g. 184.6" value="' + (w ? esc(String(w.lb)) : "") + '"></label><label class="fl">Date<input name="date" type="date" value="' + (w ? w.date : t) + '" max="' + t + '"></label></div><label class="fl">Note<input name="note" maxlength="140" placeholder="optional" value="' + (w && w.note ? esc(w.note) : "") + '"></label><button class="btn fill wide" type="submit">Save weigh-in</button>' +
+      (w ? '<button class="btn ghost wide danger" type="button" data-act="del" data-t="weights" data-id="' + esc(w.id) + '">Delete this weigh-in</button>' : "") + "</form>");
   }
 
 
@@ -751,7 +805,7 @@
   // ---------- render ----------
   function route() { return (location.hash.replace(/^#\/?/, "") || "home").split("?")[0]; }
   function render() {
-    var views = { home: vHome, food: vFood, "food/add": vFoodAdd, weight: vWeight, sleep: vSleep, train: vTrain, settings: vSettings };
+    var views = { home: vHome, food: vFood, "food/add": vFoodAdd, weight: vWeight, logbook: vLogbook, sleep: vSleep, train: vTrain, settings: vSettings };
     if (!S.user) { $tabs.hidden = true; $app.className = "app noTabs"; $app.innerHTML = S.authMode === "in" ? vAuth() : vOnboard(); return; }
     if (!S.profile || !S.profile.onboarded_at) { $tabs.hidden = true; $app.className = "app noTabs"; $app.innerHTML = vOnboard(); return; }
     var r = views[route()] ? route() : "home";
@@ -869,7 +923,7 @@
       var em = el.dataset.v === "email";
       openModal('<form class="f" data-form="acct" data-v="' + el.dataset.v + '"><h3>' + (em ? "Change email" : "Change password") + "</h3>" +
         (em ? '<label class="fl">New email<input name="a" type="email" autocomplete="email" required></label>' :
-          '<label class="fl">New password<input name="a" type="password" minlength="6" autocomplete="new-password" required></label><label class="fl">Confirm new password<input name="b" type="password" minlength="6" autocomplete="new-password" required></label>') +
+          '<label class="fl">New password<input name="a" type="password" minlength="8" autocomplete="new-password" required></label><label class="fl">Confirm new password<input name="b" type="password" minlength="8" autocomplete="new-password" required></label>') +
         '<div class="err" id="acctErr"></div><button class="btn fill wide" type="submit">Save</button></form>');
     },
     exPick: function () { exPicker(); },
@@ -881,7 +935,7 @@
     bodyTab: function (el) { location.hash = "#/" + el.dataset.v; },
     addMeal: function (el) { S.addMeal = el.dataset.v; location.replace("#/food/add?meal=" + el.dataset.v); },
     theme: function (el) { localStorage.setItem("steady:theme", el.dataset.v); applyTheme(); render(); },
-    del: function (el) { del(el.dataset.t, el.dataset.id); toast("Deleted"); render(); },
+    del: function (el) { del(el.dataset.t, el.dataset.id); closeModal(); toast("Deleted"); render(); },
     fab: function () {
       var open = openSleep();
       openModal('<h3 style="margin:0 0 14px">Log something</h3><div class="actions">' +
@@ -891,6 +945,10 @@
         (open ? '<button data-act="wake">' + icon("moon", "c4") + "I'm awake</button>" : '<button data-act="sleepStart">' + icon("moon", "c4") + "Start sleep</button>") + "</div>");
     },
     logWeight: function () { weightModal(); },
+    editWeight: function (el) { weightModal(el.dataset.id); },
+    progGroup: function (el) { S.progGroup = el.dataset.v; S.progEx = null; render(); },
+    progEx: function (el) { S.progEx = S.progEx === el.dataset.v ? null : el.dataset.v; render(); },
+    lbMore: function () { S.lbN = (S.lbN || 120) + 120; render(); },
     goAdd: function () { closeModal(); location.hash = "#/food/add?meal=" + mealNow(); },
     goTrain: function () { closeModal(); location.hash = "#/train"; },
     startW: function (el) { localStorage.setItem(k("workout"), JSON.stringify({ date: today(), name: el.dataset.v })); render(); },
@@ -955,8 +1013,11 @@
           if (res.data.user && res.data.user.identities && res.data.user.identities.length === 0) { err.className = "err"; err.textContent = "That email already has an account. Sign in with it instead."; S.authMode = "in"; return; }
           if (!res.data.session) { err.className = "hint"; err.textContent = "Check your email for a link to confirm your account, then sign in here."; S.authMode = "in"; }
         } else {
+          var lock = JSON.parse(localStorage.getItem("steady:authLock") || '{"n":0,"until":0}');
+          if (lock.until > Date.now()) throw new Error("Too many tries. Wait " + Math.ceil((lock.until - Date.now()) / 1000) + " seconds and try again.");
           res = await sb.auth.signInWithPassword({ email: email, password: password });
-          if (res.error) throw res.error;
+          if (res.error) { lock.n++; if (lock.n >= 5) { lock.until = Date.now() + 30000 * Math.pow(2, Math.min(4, lock.n - 5)); } localStorage.setItem("steady:authLock", JSON.stringify(lock)); throw res.error; }
+          localStorage.removeItem("steady:authLock");
         }
       } catch (e) { err.className = "err"; err.textContent = e.message || String(e); }
       finally { btn.disabled = false; }
@@ -1009,7 +1070,8 @@
     weight: function (f, fd) {
       var lb = L.num(val(fd, "lb")); if (!lb || lb < 50 || lb > 1000) { toast("That doesn't look like a weight in pounds", true); return; }
       var d = val(fd, "date") || today();
-      put("weights", { date: d, lb: lb, time: d === today() ? clock() : null, note: val(fd, "note") || null });
+      var wid = val(fd, "id"), old = wid ? S.rows.weights.filter(function (x) { return x.id === wid; })[0] : null;
+      put("weights", { id: wid || undefined, date: d, lb: lb, time: old ? old.time : d === today() ? clock() : null, note: val(fd, "note") || null });
       closeModal(); toast("Saved " + fmt(lb) + " lb"); render();
     },
     set: function (f, fd) {
