@@ -4,7 +4,7 @@
   "use strict";
   var C = window.APP_CONFIG, L = window.L;
   var sb = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
-  var TABLES = ["weights", "foods", "food_log", "sleep_log", "sets", "cardio"];
+  var TABLES = ["weights", "foods", "food_log", "sleep_log", "sets", "cardio", "supps", "supp_log"], SOFT = { supps: 1, supp_log: 1 };
   var S = { user: null, profile: null, rows: {}, foodDate: null, wRange: "90D", wMode: "trend", openMeal: null, addMeal: null, progEx: null, authMode: localStorage.getItem("steady:seen") ? "in" : "welcome", booted: false };
   TABLES.forEach(function (t) { S.rows[t] = []; });
 
@@ -89,10 +89,12 @@
       food_log: sb.from("food_log").select("*").gte("date", L.addDays(t, -120)),
       sleep_log: sb.from("sleep_log").select("*").gte("start_at", new Date(Date.now() - 120 * 864e5).toISOString()),
       sets: sb.from("sets").select("*").gte("date", since),
-      cardio: sb.from("cardio").select("*").gte("date", since)
+      cardio: sb.from("cardio").select("*").gte("date", since),
+      supps: sb.from("supps").select("*").order("created_at"),
+      supp_log: sb.from("supp_log").select("*").gte("date", L.addDays(t, -120))
     };
     var res = await Promise.all(TABLES.map(function (n) { return q[n].limit(5000); }));
-    res.forEach(function (r) { if (r.error) throw r.error; });
+    res.forEach(function (r, i) { if (r.error && !SOFT[TABLES[i]]) throw r.error; });
     S.profile = prof.data;
     TABLES.forEach(function (n, i) { S.rows[n] = res[i].data || []; });
     outbox().forEach(applyLocal); // unsynced local changes stay visible
@@ -235,7 +237,7 @@
 
   // ---------- views ----------
   function renderTabs(r) {
-    var on = { home: "home", food: "food", "food/add": "food", train: "train", weight: "body", logbook: "body", sleep: "body", settings: "home" }[r] || "home";
+    var on = { home: "home", food: "food", "food/add": "food", train: "train", weight: "body", logbook: "body", report: "home", sleep: "body", settings: "home" }[r] || "home";
     function tab(id, href, label) { return '<a class="tab' + (on === id ? " on" : "") + '" href="#/' + href + '">' + svg(id) + label + "</a>"; }
     $tabs.innerHTML = '<div class="in">' + tab("home", "home", "Home") + tab("food", "food", "Food") + '<button class="fab" data-act="fab" aria-label="Log something">' + svg("plus") + "</button>" + tab("train", "train", "Train") + tab("body", "weight", "Body") + "</div>";
   }
@@ -260,8 +262,17 @@
   function obSteps(a) {
     var s = ["welcome", "name", "sex", "age", "height", "weight", "activity", "goal"];
     if (a.goal !== "maintain") s.push("goalLb", "pace");
-    return s.concat(S.user ? ["sleep", "plan"] : ["sleep", "plan", "account"]);
+    return s.concat(S.user ? ["sleep", "supps", "plan"] : ["sleep", "supps", "plan", "account"]);
   }
+  var SUPP_CAT = [
+    { k: "creatine", name: "Creatine monohydrate", short: "Creatine", dose: "5 g", slot: "morning", rec: 1, why: "5 g a day. The best-studied supplement for strength and muscle, safe for healthy adults." },
+    { k: "protein", name: "Protein powder", short: "Protein powder", dose: "1 scoop", slot: "any", why: "An easy way to reach your protein target." },
+    { k: "vitd", name: "Vitamin D3", short: "Vitamin D", dose: "1,000–2,000 IU", slot: "morning", why: "Most people are low in winter." },
+    { k: "omega3", name: "Fish oil (omega-3)", short: "Fish oil", dose: "1–2 g", slot: "any", why: "Heart and joint health if you rarely eat fish." },
+    { k: "magnesium", name: "Magnesium glycinate", short: "Magnesium", dose: "200–400 mg", slot: "night", why: "Often taken at night for sleep and recovery." },
+    { k: "multi", name: "Multivitamin", short: "Multivitamin", dose: "1 tablet", slot: "morning", why: "A safety net for gaps in your diet." },
+    { k: "electrolytes", name: "Electrolytes", short: "Electrolytes", dose: "1 serving", slot: "any", why: "Useful on hot days or long, sweaty workouts." }
+  ];
   function obPlan(a) { return L.planTargets({ sex: a.sex, age: a.age, heightIn: a.heightIn, lb: a.lb, activity: a.activity, goal: a.goal, goalLb: a.goalLb, rate: a.rate }); }
   function opt(key, v, title, desc, on, side) {
     return '<button class="opt' + (on ? " on" : "") + (side ? " hasSide" : "") + '" data-act="obPick" data-k="' + key + '" data-v="' + esc(String(v)) + '"><b>' + title + "</b>" + (desc ? "<span>" + desc + "</span>" : "") + (side ? '<em class="side">' + side + "</em>" : "") + "</button>";
@@ -281,6 +292,7 @@
       sleep_need_h: need, commit_rate: a.goal === "maintain" ? 0 : a.rate, sex: a.sex, birth_year: new Date().getFullYear() - a.age, height_in: a.heightIn, activity: a.activity,
       onboarded_at: new Date().toISOString() });
     put("weights", { date: t, lb: a.lb, time: clock(), note: "Starting weight" });
+    (a.supps || []).forEach(function (key) { var c = SUPP_CAT.filter(function (x) { return x.k === key; })[0]; if (c) put("supps", { name: c.name, dose: c.dose, slot: c.slot, active: true }); });
     localStorage.removeItem(k("ob")); localStorage.removeItem("steady:ob:guest"); localStorage.removeItem("steady:pending"); S.ob = null;
   }
   function vOnboard() {
@@ -328,6 +340,14 @@
         opt("sleep", 8, "8 hours", "Recommended for most people. Better recovery, mood and focus.", a.sleep === 8) +
         opt("sleep", 9, "9 hours", "If you train hard, are under 25, or often feel tired in the afternoon.", a.sleep === 9) +
         opt("sleep", "auto", "Not sure, pick for me", "We'll choose from your age and activity, then adjust as you log nights.", a.sleep === "auto"); }
+    else if (step === "supps") {
+      var chosen = a.supps || [];
+      q = "Do you take any supplements?";
+      body = '<div class="suppPick">' + SUPP_CAT.map(function (c) {
+        var on = chosen.indexOf(c.k) >= 0;
+        return '<button class="opt' + (on ? " on" : "") + (c.rec ? " rec" : "") + '" data-act="obSupp" data-v="' + c.k + '"><b>' + c.name + (c.rec ? ' <span class="recTag">Recommended</span>' : "") + "</b><span>" + c.why + '</span><em class="tick">' + (on ? svg("check") : "") + "</em></button>";
+      }).join("") + '</div><button class="btn fill wide" style="margin-top:16px" data-act="obNext">' + (chosen.length ? "Continue" : "I don't take any") + "</button>";
+    }
     else if (step === "plan") {
       var pl = obPlan(a), need = a.sleep === "auto" ? ((L.num(a.age) || 25) < 26 || a.activity === "very" ? 9 : 8) : (L.num(a.sleep) || 8);
       q = (name ? name + ", here's" : "Here's") + " your plan";
@@ -339,10 +359,12 @@
         if (a.goal !== "maintain") facts.push([a.goal === "gain" ? "Surplus" : "Deficit", (a.goal === "gain" ? "+" : "−") + fmt(diff, 0) + " kcal/day"], ["Pace", a.rate + " lb/week"]);
         if (gDate) facts.push(["Reach " + fmt(L.num(a.goalLb)) + " lb", gDate]);
         facts.push(["Sleep goal", need + " hours"]);
+        if ((a.supps || []).length) facts.push(["Supplements", (a.supps || []).map(function (k2) { return SUPP_CAT.filter(function (x) { return x.k === k2; })[0].short; }).join(", ")]);
         body = '<form class="f" data-form="onboard"><div class="sheet center"><div class="lab">Daily calories</div><div class="big">' + fmt(pl.kcal, 0) + "</div>" +
           '<div class="hs3 obMacros"><div><div class="lab">Protein</div><div class="v">' + pl.protein + ' g</div></div><div><div class="lab">Carbs</div><div class="v">' + pl.carbs + ' g</div></div><div><div class="lab">Fat</div><div class="v">' + pl.fat + " g</div></div></div>" +
           '<div class="facts">' + facts.map(function (f) { return '<div class="fact"><span>' + f[0] + "</span><b>" + esc(f[1]) + "</b></div>"; }).join("") + "</div>" +
-          (pl.floored ? '<div class="warnBox">Kept at a safe minimum, so it may go a little slower.</div>' : "") + "</div>" +
+          (pl.floored ? '<div class="warnBox">Kept at a safe minimum, so it may go a little slower.</div>' : "") +
+          ((a.supps || []).indexOf("creatine") < 0 ? '<div class="tipBox"><b>Worth adding: creatine</b>5 g a day helps strength and muscle and is one of the safest, best-studied supplements. <button class="link" type="button" data-act="obAddCreatine">Add it</button></div>' : "") + "</div>" +
           '<details class="sheet"><summary>Adjust the numbers</summary><div class="f2" style="margin-top:10px"><label class="fl">Calories<input name="kcal_target" inputmode="numeric" value="' + pl.kcal + '"></label>' +
           '<label class="fl">Protein (g)<input name="protein_target" inputmode="numeric" value="' + pl.protein + '"></label></div>' +
           '<label class="fl">Sleep (hours)<input name="sleep_need_h" inputmode="decimal" value="' + need + '"></label></details>' +
@@ -360,6 +382,15 @@
     return h + "<h2 class=\"obQ\">" + q + "</h2>" + (sub ? '<p class="t2 obSub">' + sub + "</p>" : "") + '<div class="obBody">' + body + "</div></div>";
   }
 
+  function activeSupps() { return (S.rows.supps || []).filter(function (x) { return x.active !== false; }); }
+  function suppCard(d) {
+    var list = activeSupps(); if (!list.length) return "";
+    var taken = {}; (S.rows.supp_log || []).forEach(function (r) { if (r.date === d) taken[r.supp_id] = 1; });
+    var n = list.filter(function (x) { return taken[x.id]; }).length;
+    return '<div class="sheet"><div class="cardHead"><h3>Supplements</h3><span class="chip">' + n + " of " + list.length + '</span></div><div class="supps">' + list.map(function (x) {
+      return '<button class="supp' + (taken[x.id] ? " on" : "") + '" data-act="suppTick" data-id="' + esc(x.id) + '" data-d="' + d + '"><span class="sbox">' + (taken[x.id] ? svg("check") : "") + '</span><span class="grow"><b>' + esc(x.name) + "</b>" + (x.dose ? "<i>" + esc(x.dose) + "</i>" : "") + "</span></button>";
+    }).join("") + "</div></div>";
+  }
   function weekStrip(t, sel) {
     var logged = {}; loggedDates().forEach(function (d) { logged[d] = 1; });
     var h = '<div class="week">';
@@ -412,11 +443,14 @@
       pill("#/home", "var(--warm)", Math.min(1, streak / 30), "flame", "Streak", streak + "<small> days</small>") + "</div>";
     h += '<div class="actions"><a class="btn fill" href="#/food/add">+ Log food</a><a class="btn" href="#/train">Start workout</a>' +
       (open ? '<button class="btn" data-act="wake">I\'m awake</button>' : '<button class="btn" data-act="logWeight">Weigh in</button>') + "</div>";
+    var rp = L.dayReport(S.rows, p, d, tz()), late = d !== t || new Date().getHours() >= 17;
+    h += '<a class="sheet repCard" href="#/report"><div class="repTop">' + ring(rp.of ? rp.score / rp.of : 0, 64, 10, "var(--accent)", '<b class="rs">' + rp.score + "/" + rp.of + "</b>") + '<div class="grow"><div class="repKick">' + (late ? (d === t ? "Today's report" : "Report") : "Your day so far") + '</div><div class="repFix">' + esc(rp.fix) + "</div></div>" + svg("chevR", "chev") + "</div></a>";
     h += '<div class="sheet"><div class="cardHead"><h3>' + (d === t ? "Today's food" : "Food") + '</h3><a class="link" href="#/food">See all</a></div><div class="list">' + MEALS.map(function (m) {
       var mr = rows.filter(function (r) { return (MEALS.indexOf(r.meal) >= 0 ? r.meal : "Snack") === m; }), mt = L.dayTotals(mr);
       return '<a class="row" href="#/food/add?meal=' + m + '">' + icon(MEAL_IC[m][0], mr.length ? MEAL_IC[m][1] : "c2") + '<div class="grow"><div class="t1">' + m + '</div>' + (mr.length ? '<div class="t2">' + mealSummary(mr) + "</div>" : "") + '</div><div class="kc">' + (mr.length ? fmt(mt.kcal, 0) : '<span class="plus">+</span>') + "</div></a>";
     }).join("") + "</div></div>";
     var wDays = S.rows.weights.map(function (w) { return w.date; }), fDays = S.rows.food_log.map(function (r) { return r.date; });
+    h += suppCard(d);
     h += '<div class="habits">' + habitGrid("Weigh-ins", wDays, t, "#/weight") + habitGrid("Food logging", fDays, t, "#/food") + "</div>";
     return h;
   }
@@ -535,6 +569,35 @@
     return h;
   }
 
+
+
+  // ---------- Reports ----------
+  function repLines(lines) {
+    return '<div class="rlines">' + lines.map(function (l) { return '<div class="rline"><i class="dot ' + l.s + '"></i><div class="grow"><div class="rk">' + esc(l.k) + "</div>" + (l.note ? '<div class="rn">' + esc(l.note) + "</div>" : "") + '</div><b class="rv">' + esc(l.v) + "</b></div>"; }).join("") + "</div>";
+  }
+  function vReport() {
+    var p = S.profile, t = today(), d = S.foodDate || t, mode = S.repMode || "day", h = header("Report", mode === "day" ? dayNav(d, t) : "") + seg("repMode", [["day", "Day"], ["week", "Week"]], mode);
+    if (mode === "day") {
+      var r = L.dayReport(S.rows, p, d, tz());
+      h += '<div class="sheet repHero">' + ring(r.of ? r.score / r.of : 0, 120, 9, "var(--accent)", '<div class="big" style="font-size:34px">' + r.score + '<small>/' + r.of + "</small></div>") +
+        '<div class="grow"><div class="lab">' + esc(prettyDate(d)) + '</div><div class="mid">' + (r.score >= r.of - 1 ? "Strong day" : r.score >= Math.ceil(r.of / 2) ? "Solid day" : "Room to improve") + "</div>" +
+        (r.wins.length ? '<div class="wins">' + r.wins.map(function (w) { return '<span class="win">' + esc(w) + "</span>"; }).join("") + "</div>" : "") + "</div></div>";
+      h += '<div class="sheet">' + repLines(r.lines) + "</div>";
+      h += '<div class="sheet focus"><div class="lab">' + (d === t ? "For tomorrow" : "Next time") + '</div><div class="ft">' + esc(r.fix) + "</div></div>";
+    } else {
+      var w = L.weekReport(S.rows, p, t, tz()), f = function (x) { return new Date(L.dayNumber(x) * 864e5).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }); };
+      h += '<div class="sheet repHero">' + ring(w.of ? w.score / w.of : 0, 120, 9, "var(--accent)", '<div class="big" style="font-size:34px">' + w.score + '<small>/' + w.of + "</small></div>") +
+        '<div class="grow"><div class="lab">' + f(w.start) + " – " + f(w.end) + '</div><div class="mid">' + (w.score >= w.of - 1 ? "Strong week" : w.score >= Math.ceil(w.of / 2) ? "Solid week" : "Room to improve") + "</div>" +
+        (w.wins.length ? '<div class="wins">' + w.wins.map(function (x) { return '<span class="win">' + esc(x) + "</span>"; }).join("") + "</div>" : "") + "</div></div>";
+      h += '<div class="sheet"><div class="wdays">' + w.days.map(function (x) {
+        var kT = L.num(p.kcal_target) || 0, st = !x.n ? "none" : x.t.kcal > kT * 1.1 ? "bad" : x.t.kcal < kT * 0.7 ? "ok" : "good";
+        return '<button class="wd" data-act="repDay" data-d="' + x.d + '"><b>' + new Date(L.dayNumber(x.d) * 864e5).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) + '</b><i class="dot big ' + st + '"></i><span>' + (x.n ? fmt(x.t.kcal, 0) : "–") + "</span></button>";
+      }).join("") + "</div>" + (w.best ? '<div class="bestDay">Best day: <b>' + esc(prettyDate(w.best)) + "</b></div>" : "") + "</div>";
+      h += '<div class="sheet">' + repLines(w.lines) + "</div>";
+      h += '<div class="sheet focus"><div class="lab">Focus for next week</div><div class="ft">' + esc(w.focus) + "</div></div>";
+    }
+    return h;
+  }
 
   // ---------- Logbook ----------
   var WDN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -688,6 +751,13 @@
     return h;
   }
 
+  function suppSettings() {
+    var list = activeSupps(), have = {}; list.forEach(function (x) { have[x.name] = 1; });
+    var quick = SUPP_CAT.filter(function (c) { return !have[c.name]; });
+    return '<div class="sheet"><h3>Supplements</h3><div class="list" style="margin-top:6px">' + (list.length ? list.map(function (x) { return '<div class="row sp"><div><div class="t1">' + esc(x.name) + '</div><div class="wsub">' + esc([x.dose, x.slot && x.slot !== "any" ? x.slot : ""].filter(Boolean).join(" · ")) + '</div></div><button class="x" data-act="suppOff" data-id="' + esc(x.id) + '" aria-label="Remove">×</button></div>'; }).join("") : '<div class="empty">None yet.</div>') + "</div>" +
+      (quick.length ? '<div class="chips" style="margin-top:12px">' + quick.map(function (c) { return '<button class="chip' + (c.rec ? " on" : "") + '" data-act="suppQuick" data-v="' + c.k + '">+ ' + c.short + (c.rec ? " (recommended)" : "") + "</button>"; }).join("") + "</div>" : "") +
+      '<form class="f" data-form="supp" style="margin-top:12px"><div class="f3"><input name="name" maxlength="60" placeholder="Other supplement" required aria-label="Name"><input name="dose" maxlength="80" placeholder="Dose" aria-label="Dose"><select name="slot" aria-label="When"><option value="morning">Morning</option><option value="any">Any time</option><option value="night">Night</option></select></div><button class="btn wide" type="submit">Add supplement</button></form></div>';
+  }
   function vSettings() {
     var p = S.profile, zones = (Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : []);
     function inp(n, label, mode) { return '<label class="fl">' + label + '<input name="' + n + '" inputmode="' + (mode || "decimal") + '" value="' + esc(p[n] === null || p[n] === undefined ? "" : p[n]) + '"></label>'; }
@@ -701,6 +771,7 @@
       '<div class="f2">' + inp("carb_target", "Carbs (g)", "numeric") + inp("fat_target", "Fat (g)", "numeric") + "</div>" +
       '<label class="fl">Time zone<input name="timezone" list="tzList" value="' + esc(p.timezone || "") + '"></label><datalist id="tzList">' + zones.map(function (z) { return '<option value="' + z + '">'; }).join("") + "</datalist>" +
       '<button class="btn fill wide" type="submit">Save</button></form>' +
+      suppSettings() +
       '<div class="sheet"><h3>Account</h3><div class="list">' +
         '<div class="row sp"><div><div class="lab">Email</div><div class="t1">' + esc(S.user.email) + '</div></div><button class="link" data-act="acct" data-v="email">Change</button></div>' +
         '<div class="row sp"><div><div class="lab">Password</div><div class="t1">••••••••</div></div><button class="link" data-act="acct" data-v="password">Change</button></div>' +
@@ -805,7 +876,7 @@
   // ---------- render ----------
   function route() { return (location.hash.replace(/^#\/?/, "") || "home").split("?")[0]; }
   function render() {
-    var views = { home: vHome, food: vFood, "food/add": vFoodAdd, weight: vWeight, logbook: vLogbook, sleep: vSleep, train: vTrain, settings: vSettings };
+    var views = { home: vHome, food: vFood, "food/add": vFoodAdd, weight: vWeight, logbook: vLogbook, report: vReport, sleep: vSleep, train: vTrain, settings: vSettings };
     if (!S.user) { $tabs.hidden = true; $app.className = "app noTabs"; $app.innerHTML = S.authMode === "in" ? vAuth() : vOnboard(); return; }
     if (!S.profile || !S.profile.onboarded_at) { $tabs.hidden = true; $app.className = "app noTabs"; $app.innerHTML = vOnboard(); return; }
     var r = views[route()] ? route() : "home";
@@ -913,6 +984,12 @@
     newFromCode: function (el) { S.pendingCode = el.dataset.v; closeModal(); if (route() !== "food/add") location.hash = "#/food/add?meal=" + logMeal(); else render(); var q = document.getElementById("quickName"); if (q) q.focus(); toast("Type it in from the label"); },
     obNext: function () { var ob = obState(); ob.i++; obSave(); render(); window.scrollTo(0, 0); },
     obBack: function () { var ob = obState(); ob.i = Math.max(0, ob.i - 1); obSave(); render(); },
+    obSupp: function (el) { var ob = obState(), l = ob.a.supps || [], v = el.dataset.v, i = l.indexOf(v); if (i >= 0) l.splice(i, 1); else l.push(v); ob.a.supps = l; obSave(); render(); },
+    obAddCreatine: function () { var ob = obState(); ob.a.supps = (ob.a.supps || []).concat(["creatine"]); obSave(); render(); },
+    suppTick: function (el) { var d = el.dataset.d, id = el.dataset.id, ex = S.rows.supp_log.filter(function (r) { return r.supp_id === id && r.date === d; })[0];
+      if (ex) del("supp_log", ex.id); else put("supp_log", { date: d, supp_id: id, time: d === today() ? clock() : null }); render(); },
+    suppOff: function (el) { var sp = S.rows.supps.filter(function (x) { return x.id === el.dataset.id; })[0]; if (sp) { put("supps", Object.assign({}, sp, { active: false })); toast("Removed " + sp.name); render(); } },
+    suppQuick: function (el) { var c = SUPP_CAT.filter(function (x) { return x.k === el.dataset.v; })[0]; if (c) { put("supps", { name: c.name, dose: c.dose, slot: c.slot, active: true }); toast("Added " + c.short); render(); } },
     obPick: function (el) {
       var ob = obState(), key = el.dataset.k, v = el.dataset.v;
       ob.a[key] = key === "rate" || (key === "sleep" && v !== "auto") ? Number(v) : v;
@@ -946,6 +1023,8 @@
     },
     logWeight: function () { weightModal(); },
     editWeight: function (el) { weightModal(el.dataset.id); },
+    repMode: function (el) { S.repMode = el.dataset.v; render(); },
+    repDay: function (el) { var d = el.dataset.d; S.foodDate = d === today() ? null : d; S.repMode = "day"; render(); },
     progGroup: function (el) { S.progGroup = el.dataset.v; S.progEx = null; render(); },
     progEx: function (el) { S.progEx = S.progEx === el.dataset.v ? null : el.dataset.v; render(); },
     lbMore: function () { S.lbN = (S.lbN || 120) + 120; render(); },
@@ -1067,6 +1146,7 @@
       } catch (e) { err.className = "err"; err.textContent = e.message || String(e); }
       finally { btn.disabled = false; }
     },
+    supp: function (f, fd) { var name = (val(fd, "name") || "").trim(); if (!name) return; put("supps", { name: name.slice(0, 60), dose: (val(fd, "dose") || "").slice(0, 80) || null, slot: val(fd, "slot") || "any", active: true }); toast("Added " + name); render(); },
     weight: function (f, fd) {
       var lb = L.num(val(fd, "lb")); if (!lb || lb < 50 || lb > 1000) { toast("That doesn't look like a weight in pounds", true); return; }
       var d = val(fd, "date") || today();
