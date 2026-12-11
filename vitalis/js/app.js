@@ -758,7 +758,7 @@
     } else {
       var all = S.rows.sets, todays = setsOn(t);
       h += '<div class="sheet"><div class="row sp"><div><div class="lab">Today</div><div class="mid">' + esc(w) + '</div></div><div class="right"><div class="t1 num">' + todays.length + ' sets</div><div class="t2 num">' + fmt(L.volume(todays), 0) + " lb volume</div></div></div>" +
-        '<button class="btn ghost wide" style="margin-top:10px" data-act="pickW" data-v="1">' + svg("chevL", "chev") + " All workouts</button></div>";
+        '<button class="btn wide switchW" data-act="pickW" data-v="1">' + svg("dumbbell") + "Switch workout</button></div>";
       exercisesFor(w).forEach(function (ex) {
         var mine = todays.filter(function (s) { return s.exercise === ex; }).sort(function (a, b) { return a.set_no - b.set_no; });
         var last = L.lastTime(all, ex, t), prevLb = mine.length ? mine[mine.length - 1].lb : (last ? (all.filter(function (s) { return s.exercise === ex && s.date === last.date; })[0] || {}).lb : "");

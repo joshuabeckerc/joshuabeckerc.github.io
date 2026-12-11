@@ -418,3 +418,5 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none
 .planBox{margin-top:12px;text-align:left;background:var(--ic4);border-radius:16px;padding:12px 14px;display:grid;gap:3px;border-left:4px solid var(--accent)}
 .planBox b{font-size:17px;color:var(--ink)}.planBox span{font-size:15px;color:var(--ink);opacity:.85}
 .list .wrow .num{margin-right:6px}
+.btn.switchW{margin-top:14px;background:var(--accent);color:#fff;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn.switchW svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
