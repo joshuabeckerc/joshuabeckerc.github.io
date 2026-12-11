@@ -420,3 +420,18 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none
 .list .wrow .num{margin-right:6px}
 .btn.switchW{margin-top:14px;background:var(--accent);color:var(--accentInk);font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
 .btn.switchW svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* v0.13 Food: supplements tab */
+.suppHero .row{gap:16px;align-items:center}
+.shRing{flex:none}.shRing b{font-size:28px;line-height:1;color:var(--ink)}.shRing span{font-size:12px;font-weight:700;text-transform:uppercase;color:var(--accent)}
+.shBig{font-size:18px;line-height:1.25;margin:2px 0 6px}
+.suppHero .facts{margin-top:4px}
+.shGrid{margin-top:12px}
+.suppRow{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:var(--ic1)}
+.suppRow .sbox{all:unset;cursor:pointer;flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--accent);display:grid;place-items:center;color:var(--accentInk)}
+.suppRow .sbox svg{width:16px;height:16px;fill:none;stroke:var(--accentInk);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.suppRow.on .sbox{background:var(--accent)}
+.suppRow .sinfo{all:unset;cursor:pointer;display:grid;gap:2px;min-width:0;flex:1 1 auto}
+.suppRow .sinfo b{font-size:15.5px;color:var(--ink)}.suppRow .sinfo i{font-style:normal;font-size:14.5px;color:var(--mute)}
+.suppRow .swhy{font-size:14px;color:var(--ink);opacity:.8;line-height:1.35;margin-top:2px}
+.suppRow .chev{flex:none;width:18px;height:18px;stroke:var(--mute);fill:none;stroke-width:2}
+.shGrid{grid-template-columns:repeat(15,1fr)}
