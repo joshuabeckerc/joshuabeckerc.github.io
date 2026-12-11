@@ -388,12 +388,12 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none
 .suppPick{display:grid;gap:10px}
 .suppPick .opt{grid-template-columns:1fr auto;column-gap:14px}
 .suppPick .opt b,.suppPick .opt>span{grid-column:1}
-.suppPick .opt .tick{grid-column:2;grid-row:1/span 2;align-self:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--line,rgba(127,127,127,.35));display:grid;place-items:center;font-style:normal;color:#fff}
+.suppPick .opt .tick{grid-column:2;grid-row:1/span 2;align-self:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--line,rgba(127,127,127,.35));display:grid;place-items:center;font-style:normal;color:var(--accentInk)}
 .suppPick .opt.on .tick{background:var(--accent);border-color:var(--accent)}
 .suppPick .opt .tick svg{width:16px;height:16px}
 .opt.rec{border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
 .opt.rec.on{border-color:var(--accent)}
-.recTag{display:inline-block;vertical-align:2px;margin-left:6px;font-size:12px!important;font-weight:700;color:#fff!important;background:var(--accent);border-radius:999px;padding:2px 8px;line-height:1.3!important}
+.recTag{display:inline-block;vertical-align:2px;margin-left:6px;font-size:12px!important;font-weight:700;color:var(--accentInk)!important;background:var(--accent);border-radius:999px;padding:2px 8px;line-height:1.3!important}
 .tipBox{margin-top:12px;background:var(--ic1);color:var(--ink);border-radius:12px;padding:12px 14px;font-size:15px;text-align:left;display:grid;gap:4px;border-left:4px solid var(--accent)}
 .tipBox b{font-size:15.5px}
 .tipBox .link{justify-self:start;margin-top:4px;font-size:15px}
@@ -401,12 +401,12 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none
 .supp{all:unset;cursor:pointer;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:14px;background:var(--ic1)}
 .supp b{display:block;font-size:15.5px;color:var(--ink)}
 .supp i{display:block;font-style:normal;font-size:14.5px;color:var(--mute)}
-.supp .sbox{flex:none;width:26px;height:26px;border-radius:8px;border:2px solid var(--accent);display:grid;place-items:center;color:#fff}
+.supp .sbox{flex:none;width:26px;height:26px;border-radius:8px;border:2px solid var(--accent);display:grid;place-items:center;color:var(--accentInk)}
 .supp .sbox svg{width:16px;height:16px}
 .supp.on .sbox{background:var(--accent)}
 .supp.on b{text-decoration:line-through;text-decoration-color:var(--accent)}
 .supp:active{transform:scale(.99)}
-.suppPick .opt .tick svg,.supp .sbox svg{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.suppPick .opt .tick svg,.supp .sbox svg{fill:none;stroke:var(--accentInk);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .obStep{display:flex;align-items:center;justify-content:space-between;gap:10px}.obStep .obSignIn{text-transform:none;letter-spacing:0;font-size:14.5px}
 .backW{margin-bottom:12px;background:var(--card);border-radius:16px;box-shadow:var(--shadow)}.btn .chev{width:18px;height:18px;vertical-align:-3px;margin-right:4px}
 /* v0.09 sleep tab (Personal App layout) */
@@ -418,5 +418,5 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none
 .planBox{margin-top:12px;text-align:left;background:var(--ic4);border-radius:16px;padding:12px 14px;display:grid;gap:3px;border-left:4px solid var(--accent)}
 .planBox b{font-size:17px;color:var(--ink)}.planBox span{font-size:15px;color:var(--ink);opacity:.85}
 .list .wrow .num{margin-right:6px}
-.btn.switchW{margin-top:14px;background:var(--accent);color:#fff;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn.switchW{margin-top:14px;background:var(--accent);color:var(--accentInk);font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
 .btn.switchW svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
