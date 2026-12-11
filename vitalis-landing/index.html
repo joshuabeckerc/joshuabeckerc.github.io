@@ -34,8 +34,8 @@ background:linear-gradient(180deg,light-dark(#E6DEFB,#221D33) 0%,var(--bg) 100%)
 .hero h1{font-size:clamp(84px,19vw,260px);font-weight:600;letter-spacing:-.03em;color:light-dark(#FAF8FD,#EEEBF5);text-shadow:0 2px 40px light-dark(#B9A6F5,#000);
 position:relative;z-index:0;margin-top:2vh}
 .float .phone{width:min(230px,52vw)}
-.float{position:relative;z-index:1;margin-top:clamp(-140px,-10vw,-40px);will-change:transform}
-.hero-foot{position:absolute;left:0;right:0;bottom:96px;display:flex;justify-content:space-between;gap:24px;padding:0 32px;align-items:flex-end;flex-wrap:wrap}
+.float{position:relative;z-index:1;margin-top:clamp(12px,2vw,28px);will-change:transform}
+.hero-foot{width:100%;max-width:1200px;margin-top:48px;display:flex;justify-content:space-between;gap:24px;padding:0 32px;align-items:flex-end;flex-wrap:wrap}
 .hero-foot p{max-width:380px;color:var(--soft)}
 .stat{text-align:right}
 .stat b{display:block;font-size:44px;line-height:1;font-weight:700}
@@ -54,10 +54,26 @@ position:relative;z-index:0;margin-top:2vh}
 .week{display:flex;justify-content:space-between}.week span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:9px;background:#EDE7FD}.week span.on{background:#6A47E0;color:#fff}
 .plus{position:absolute;bottom:14px;left:50%;margin-left:-20px;width:40px;height:40px;border-radius:50%;background:#6A47E0;color:#fff;display:grid;place-items:center;font-size:22px;line-height:1}
 
+.hs3{display:grid;grid-template-columns:1fr 1.35fr 1fr;align-items:end;text-align:center;gap:4px}.hs3 .l{white-space:nowrap;font-size:8px;color:#5A5370;text-transform:uppercase;letter-spacing:.04em}.hs3 b{display:block;font-size:14px;font-variant-numeric:tabular-nums}.hs3 .mid b{font-size:22px;color:#4B2FB8;line-height:1.1}.hs3 .t{font-size:8.5px;color:#5A5370}
+.msd{display:flex;justify-content:center;gap:4px;margin-top:6px}.msd i{width:7px;height:7px;border-radius:50%;background:#EDE7FD}.msd i.on{background:#6A47E0}.msd i.cur{background:transparent;box-shadow:inset 0 0 0 1.5px #6A47E0}
+.msf{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;margin-top:8px;padding-top:7px;border-top:1px solid #EDE7FD}.msf b{font-size:11px}.msf span{display:block;font-size:8.5px;color:#5A5370}
+
+.en{display:grid;gap:4px}.en .row2{white-space:nowrap}.en span{display:flex;align-items:center;gap:6px;font-size:10.5px}.en b{font-size:10.5px}.en i{width:8px;height:8px;border-radius:3px;display:inline-block}
 /* band */
 .band{background:var(--band);color:var(--bandink);padding:96px 0}
 .band h2{font-size:clamp(40px,6vw,72px);max-width:900px}
 .band p{max-width:620px;margin-top:20px;font-size:19px;opacity:.92}
+
+
+/* why all four */
+.why{padding:96px 0 24px}.why h2{font-size:clamp(34px,4.6vw,56px);max-width:860px}.why>.wrap>p{max-width:640px;margin-top:16px;color:var(--soft);font-size:18px}
+.why-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:36px}
+.why-grid div{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px}
+.why-grid .k{font-size:13px;font-weight:600;color:var(--v);text-transform:uppercase;letter-spacing:.06em}
+.why-grid h3{font-size:21px;margin-top:10px;line-height:1.2}.why-grid p{margin-top:10px;color:var(--soft);font-size:15px}
+.why-sum{margin-top:22px;font-size:19px;font-weight:600}
+@media(max-width:900px){.why-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.why-grid{grid-template-columns:1fr}}
 
 /* carousel */
 .car-head{display:flex;justify-content:space-between;align-items:end;gap:16px;padding:80px 0 24px}
@@ -159,6 +175,20 @@ background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8
 <p>Your food app doesn’t know you slept five hours. Your scale app doesn’t know you hit legs yesterday. Vitalis keeps all of it in one place and puts it in one daily report.</p>
 </div>
 </section>
+<section class="why" id="why">
+<div class="wrap rv">
+<h2>The scale says what happened. The other three say why.</h2>
+<p>Every one of these moves your weight or your progress. Track only one and you’re guessing. Track all four and the pattern shows up.</p>
+<div class="why-grid">
+<div><span class="k">Food</span><h3>A salty dinner can look like fat.</h3><p>A high-salt or high-carb meal can hold a few pounds of water overnight. Your food log shows it was water, not a failed week.</p></div>
+<div><span class="k">Training</span><h3>Sore muscles hold water.</h3><p>A hard leg day can push the scale up for a few days while you’re getting stronger. Your lifts tell you it’s recovery.</p></div>
+<div><span class="k">Sleep</span><h3>Bad nights make hungry days.</h3><p>Short sleep makes the next day’s hunger and cravings harder to fight. A lot of bad food days start the night before.</p></div>
+<div><span class="k">Weight</span><h3>The trend is the truth.</h3><p>One weigh-in is noise. The moving average shows whether the other three are adding up to real progress.</p></div>
+</div>
+<p class="why-sum">Vitalis puts all four side by side and reads them for you in one daily report.</p>
+</div>
+</section>
+
 
 <section>
 <div class="wrap car-head rv"><h2>Every screen, one app</h2><div class="navbtns"><button id="prev" aria-label="Previous screen">←</button><button id="next" aria-label="Next screen">→</button></div></div>
@@ -185,8 +215,8 @@ background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8
 
 <section class="proof">
 <div class="wrap">
-<div class="rv"><h2>Built by someone on a cut.</h2>
-<p class="lead">I was juggling a food app, a scale app, a lifting log and a sleep app, then gave up and ran everything out of a spreadsheet. Vitalis is that spreadsheet, turned into an app anyone can use.</p></div>
+<div class="rv"><h2>Built for people on a cut.</h2>
+<p class="lead">If you’re juggling a food app, a scale app, a lifting log and a sleep app, or you gave up and moved it all into a spreadsheet, Vitalis replaces all of them with one place to log and one report to read.</p></div>
 <div class="nums rv"><div class="num"><b data-n="73">73</b><span>weigh-ins logged</span></div><div class="num"><b data-n="132">132</b><span>meals logged</span></div><div class="num"><b data-n="171">171</b><span>sets logged</span></div></div>
 <div class="steps3 rv">
 <div><h3>Sign up</h3><p>Email and a password. No download.</p></div>
@@ -209,38 +239,57 @@ background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8
 
 <script>
 {
-const ring=(p,c,t)=>`<svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#EDE7FD" stroke-width="12"/><circle cx="60" cy="60" r="50" fill="none" stroke="#6A47E0" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(p*314).toFixed(0)} 314" transform="rotate(-90 60 60)"/><text x="60" y="58" text-anchor="middle" font-size="20" font-weight="700" fill="#1C1530" font-family="Outfit,Arial">${c}</text><text x="60" y="76" text-anchor="middle" font-size="10" fill="#5A5370" font-family="Outfit,Arial">${t}</text></svg>`;
+const ring=(p,c,t,z=120)=>`<svg viewBox="0 0 120 120" width="${z}" height="${z}" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#EDE7FD" stroke-width="12"/><circle cx="60" cy="60" r="50" fill="none" stroke="#6A47E0" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(p*314).toFixed(0)} 314" transform="rotate(-90 60 60)"/><text x="60" y="58" text-anchor="middle" font-size="20" font-weight="700" fill="#1C1530" font-family="Outfit,Arial">${c}</text><text x="60" y="76" text-anchor="middle" font-size="10" fill="#5A5370" font-family="Outfit,Arial">${t}</text></svg>`;
 const week=`<div class="week">${['M','T','W','T','F','S','S'].map((d,i)=>`<span class="${i<4?'on':''}">${d}</span>`).join('')}</div>`;
 const macro=(n,v,p)=>`<div><div class="row2"><span>${n}</span><b>${v}</b></div><div class="bar"><i style="width:${p}%"></i></div></div>`;
+const wchart=(()=>{const W=200,H=110,lo=210,hi=220,N=21,y=v=>((hi-v)/(hi-lo)*(H-14)+4).toFixed(1),x=i=>(i/(N-1)*(W-26)+2).toFixed(1);
+const tr=[],rd=[];for(let i=0;i<N;i++){const t=218.3-4.2*(i/(N-1))+0.25*Math.sin(i/4);tr.push(t);rd.push(t+[0.6,-0.5,0.9,-0.2,-0.8,0.4,1.2,-0.6,0.2,-0.9,0.5][i%11])}
+const line=tr.map((t,i)=>`${x(i)},${y(t)}`).join(' ');
+let g=`<defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6A47E0" stop-opacity=".28"/><stop offset="1" stop-color="#6A47E0" stop-opacity="0"/></linearGradient></defs>`;
+for(const v of [212,214,216,218])g+=`<line x1="0" x2="${W-24}" y1="${y(v)}" y2="${y(v)}" stroke="#EFEBF8"/><text x="${W-2}" y="${(+y(v)+3).toFixed(1)}" text-anchor="end" font-size="8" fill="#8A84A0" font-family="Outfit,Arial">${v}</text>`;
+g+=`<line x1="0" x2="${W-24}" y1="${y(211.2)}" y2="${y(211.2)}" stroke="#E08A2E" stroke-dasharray="4 3" stroke-width="1.2"/><text x="3" y="${(+y(211.2)-3).toFixed(1)}" font-size="7.5" fill="#E08A2E" font-family="Outfit,Arial">next milestone 211.2</text>`;
+g+=`<polygon points="${x(0)},${H} ${line} ${x(N-1)},${H}" fill="url(#wg)"/>`;
+rd.forEach((r,i)=>{const c=r>tr[i]?'#E0566B':'#2FA36B';g+=`<line x1="${x(i)}" x2="${x(i)}" y1="${y(r)}" y2="${y(tr[i])}" stroke="${c}" stroke-opacity=".55" stroke-width="1.2"/><circle cx="${x(i)}" cy="${y(r)}" r="2.4" fill="${c}"/>`});
+g+=`<polyline fill="none" stroke="#6A47E0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${line}"/>`;
+return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;margin-top:6px" aria-hidden="true">${g}</svg>`})();
+const energy=(()=>{const W=200,H=64,x0=7.5,x1=24,X=h=>((h-x0)/(x1-x0)*W),Y=e=>(H-6-e/100*(H-14));
+const pts=[[7.5,22],[8.5,34],[9.5,62],[10.7,86],[12,80],[13.3,58],[14.8,40],[16.2,50],[17.8,74],[19.3,78],[20.8,60],[22.5,36],[24,16]];
+let d=`M${X(pts[0][0]).toFixed(1)},${Y(pts[0][1]).toFixed(1)}`;for(let i=0;i<pts.length-1;i++){const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||p2;
+const c1=[X(p1[0])+(X(p2[0])-X(p0[0]))/6,Y(p1[1])+(Y(p2[1])-Y(p0[1]))/6],c2=[X(p2[0])-(X(p3[0])-X(p1[0]))/6,Y(p2[1])-(Y(p3[1])-Y(p1[1]))/6];d+=` C${c1.map(v=>v.toFixed(1))} ${c2.map(v=>v.toFixed(1))} ${X(p2[0]).toFixed(1)},${Y(p2[1]).toFixed(1)}`}
+const band=(a,b,c)=>`<rect x="${X(a).toFixed(1)}" y="0" width="${(X(b)-X(a)).toFixed(1)}" height="${H-6}" rx="4" fill="${c}"/>`;
+const lab=[[8,'8a'],[12,'12p'],[16,'4p'],[20,'8p'],[24,'12a']].map(([h,t])=>`<text x="${Math.min(W-8,X(h)).toFixed(1)}" y="${H+3}" text-anchor="middle" font-size="7.5" fill="#8A84A0" font-family="Outfit,Arial">${t}</text>`).join('');
+return `<svg viewBox="0 -2 ${W} ${H+8}" width="100%" style="display:block;margin:6px 0 4px" aria-hidden="true">${band(7.5,9,'#EFEDF3')}${band(9.5,12.5,'#EDE7FD')}${band(14,16,'#FCEFE0')}${band(18,20.5,'#EDE7FD')}<path d="${d} L${W},${H-6} L0,${H-6} Z" fill="#6A47E0" fill-opacity=".10"/><path d="${d}" fill="none" stroke="#6A47E0" stroke-width="2.4" stroke-linecap="round"/><line x1="${X(11).toFixed(1)}" x2="${X(11).toFixed(1)}" y1="2" y2="${H-6}" stroke="#1C1530" stroke-width="1" stroke-dasharray="2 2"/><circle cx="${X(11).toFixed(1)}" cy="${Y(85).toFixed(1)}" r="3.2" fill="#fff" stroke="#6A47E0" stroke-width="2"/>${lab}</svg>`})();
 const S={
 today:`<div><h4>Today</h4><div class="sub">Thursday</div></div>${week}<div class="box" style="display:grid;place-items:center">${ring(.72,'1,540','of 2,150 kcal')}</div><div class="box" style="display:grid;gap:8px">${macro('Protein','148 / 200 g',74)}${macro('Carbs','120 / 165 g',73)}${macro('Fat','46 / 60 g',77)}</div><div class="plus">+</div>`,
 food:`<div><h4>Food</h4><div class="sub">Meal diary</div></div>${[['Breakfast','Greek yogurt, berries, granola','410'],['Lunch','Chicken rice bowl','620'],['Snack','Protein shake','240'],['Dinner','Salmon, potatoes, greens','—']].map(m=>`<div class="box"><div class="row2"><b>${m[0]}</b><span>${m[2]} kcal</span></div><div class="sub">${m[1]}</div></div>`).join('')}<div class="plus">+</div>`,
-weight:`<div><h4>Weight</h4><div class="sub">Trend, not daily noise</div></div><div class="box"><div class="row2"><span class="sub">Moving average</span><span class="pill">−1.1 lb/wk</span></div><svg viewBox="0 0 200 90" width="100%" height="90" aria-hidden="true"><polyline fill="none" stroke="#C9BCF5" stroke-width="2" points="0,18 20,26 40,20 60,34 80,30 100,44 120,40 140,52 160,50 180,62 200,60"/><polyline fill="none" stroke="#6A47E0" stroke-width="3" points="0,20 40,26 80,34 120,44 160,53 200,61"/></svg></div><div class="box"><div class="row2"><b>Milestone 4 of 10</b><span>214.0 lb</span></div><div class="bar" style="margin-top:8px"><i style="width:40%"></i></div></div><div class="box row2"><span>10-day best</span><b>213.6 lb</b></div>`,
+weight:`<div class="row2"><h4>Weight</h4><span class="pill">+ Log</span></div><div class="box hs3"><div><span class="l">Latest</span><b>213.4</b><span class="t">Today</span></div><div class="mid"><span class="l">Average</span><b>214.1</b><span class="t">13.9 lb lost</span></div><div><span class="l">10d best</span><b>212.6</b><span class="t">Dec 8</span></div></div><div class="box" style="text-align:center"><div class="row2"><b>Milestones</b><span class="sub">5 of 10 done</span></div><div style="display:grid;place-items:center;margin-top:4px">${ring(.5,'50%','milestone 6',92)}</div><div class="msd">${Array.from({length:10},(_,i)=>`<i class="${i<5?'on':i===5?'cur':''}"></i>`).join('')}</div><div class="msf"><div><b>2.8</b><span>lb each</span></div><div><b>211.2</b><span>next</span></div><div><b>212.6</b><span>best</span></div></div></div><div class="box"><div class="row2"><b>Weight chart</b><span class="sub">30 days</span></div>${wchart}</div>`,
 train:`<div><h4>Training</h4><div class="sub">Up next</div></div><div class="box"><div class="row2"><b>Pull day</b><span class="pill">Recovered</span></div><div class="sub">Back and biceps, about 55 min</div></div>${[['Chest',40],['Back',100],['Legs',25],['Shoulders',70]].map(m=>`<div class="box">${macro(m[0],m[1]===100?'Ready':m[1]+'%',m[1])}</div>`).join('')}`,
-sleep:`<div><h4>Sleep</h4><div class="sub">Last night</div></div><div class="box" style="display:grid;place-items:center">${ring(.86,'6h 52m','goal 8h')}</div><div class="box row2"><span>Bedtime</span><b>12:40 AM</b></div><div class="box row2"><span>Wake</span><b>7:32 AM</b></div>`,
+sleep:`<h4>Sleep</h4><div class="box" style="display:flex;align-items:center;gap:10px">${ring(.45,'4.5h','sleep debt',78)}<div style="display:grid;gap:3px"><span class="sub">Last night</span><b style="font-size:15px">6h 52m</b><span class="sub" style="white-space:nowrap">12:40–7:32 AM</span><span class="sub">Need 8h</span></div></div><div class="box"><div class="row2"><b>Energy today</b><span class="sub">now: peak</span></div>${energy}<div class="en">${[['#9C97AE','Groggy','7:30–9 AM'],['#6A47E0','Peak focus','9:30–12:30'],['#E08A2E','Dip','2–4 PM'],['#6A47E0','Second wind','6–8:30 PM'],['#4B2FB8','Bed by','11:45 PM']].map(r=>`<div class="row2"><span><i style="background:${r[0]}"></i>${r[1]}</span><b>${r[2]}</b></div>`).join('')}</div></div>`,
 report:`<div><h4>Today’s report</h4><div class="sub">Everything, together</div></div><div class="box"><b>On track</b><div class="sub">2,080 kcal · 196 g protein</div></div><div class="box"><b>Scale up 0.8 lb</b><div class="sub">Heavy legs day plus a high-carb dinner. Water, not fat.</div></div><div class="box"><b>Short sleep</b><div class="sub">6h 52m. Aim for bed by midnight.</div></div><div class="box row2"><span>Supplements</span><b>3 of 3</b></div>`
 };
 document.getElementById('float').innerHTML=`<div class="phone"><div class="scr">${S.today}</div></div>`;
-const cards=[['today','Today','Calories and protein at a glance.'],['food','Meal diary','Log a meal in a couple of taps.'],['weight','Weight trend','Milestones and a moving average.'],['train','Up next','Train what has recovered.'],['sleep','Sleep','How last night affects today.'],['report','Daily report','All four, in plain words.']];
+const cards=[['today','Today','Calories and protein at a glance.'],['food','Meal diary','Log a meal in a couple of taps.'],['weight','Weight trend','Milestones and a moving average.'],['train','Up next','Train what has recovered.'],['sleep','Sleep','Sleep debt and when you’ll have energy.'],['report','Daily report','All four, in plain words.']];
 const track=document.getElementById('track');
 track.innerHTML=cards.map(c=>`<div class="slide"><div class="phone"><div class="scr">${S[c[0]]}</div></div><h3>${c[1]}</h3><p>${c[2]}</p></div>`).join('');
 const go=d=>{const w=track.querySelector('.slide').offsetWidth+20;track.scrollBy({left:d*w,behavior:'smooth'})};
 document.getElementById('prev').onclick=()=>go(-1);document.getElementById('next').onclick=()=>go(1);
 track.addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1)});
 document.getElementById('specs').innerHTML=[['Tracks','Food, weight, lifting, sleep and supplements'],['Targets','Calories and protein set from your goal and pace'],['Works on','Any phone or laptop browser'],['Cost','Free in early access'],['Built for','People on a cut who want to keep their muscle'],['Your data','Private to your account']].map(r=>`<div class="spec"><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join('');
-const steps=[['food','Food','Log meals, not math.','Your calories and protein fill a ring through the day, so you always know what’s left.',['Meal diary by breakfast, lunch, dinner and snacks','Calorie and protein targets set from your goal','Week strip shows which days you hit them']],['weight','Weight','Ignore the daily noise.','A moving average and milestones show the real trend, the way the best scale apps do.',['Moving average and weekly rate','10 milestones from start to goal','10-day best, so one bad weigh-in doesn’t sting']],['train','Training','Train what’s ready.','Up next picks your workout from which muscles have recovered.',['Recovery ring for each muscle group','Sets, reps and weight for every lift','Progress grouped by body part']],['sleep','Sleep','Sleep counts too.','Log last night and see how it lines up with your weight and your lifts.',['Bedtime, wake time and total','Against your nightly goal','Feeds straight into the daily report']],['report','Report','Then it all connects.','One daily report reads all four and tells you in plain words why the scale moved.',['Daily and weekly reports','Supplements checklist on Home','Plain words, not charts to decode']]];
+const steps=[['food','Food','Log meals, not math.','Your calories and protein fill a ring through the day, so you always know what’s left.',['Meal diary by breakfast, lunch, dinner and snacks','Calorie and protein targets set from your goal','Week strip shows which days you hit them']],['weight','Weight','Ignore the daily noise.','A moving average and milestones show the real trend, the way the best scale apps do.',['Latest, moving average and 10-day best up top','10 milestones that move on your best weigh-in','Green and red dots show each reading against the trend']],['train','Training','Train what’s ready.','Up next picks your workout from which muscles have recovered.',['Recovery ring for each muscle group','Sets, reps and weight for every lift','Progress grouped by body part']],['sleep','Sleep','Sleep counts too.','See your sleep debt and when today you’ll feel groggy, sharp or flat, so you can plan around it.',['Sleep debt against your nightly need','Groggy, peak focus and afternoon dip times','A bedtime to aim for tonight']],['report','Report','Then it all connects.','One daily report reads all four and tells you in plain words why the scale moved.',['Daily and weekly reports','Supplements checklist on Home','Plain words, not charts to decode']]];
 document.getElementById('steps').innerHTML=steps.map((s,i)=>`<div class="step" data-s="${s[0]}"><span class="k">${String(i+1)} · ${s[1]}</span><h3>${s[2]}</h3><p>${s[3]}</p><ul>${s[4].map(x=>`<li>${x}</li>`).join('')}</ul><div class="mini"><div class="phone"><div class="scr">${S[s[0]]}</div></div></div></div>`).join('');
 const pin=document.getElementById('pinscr');pin.innerHTML=S.food;
-const stepObs=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){document.querySelectorAll('.step').forEach(x=>x.classList.toggle('on',x===e.target));pin.style.opacity=0;setTimeout(()=>{pin.innerHTML=S[e.target.dataset.s];pin.style.opacity=1},180)}},{rootMargin:'-45% 0px -45% 0px'});
 pin.style.transition='opacity .18s';
-document.querySelectorAll('.step').forEach(s=>stepObs.observe(s));
+const stepEls=[...document.querySelectorAll('.step')];let curStep=null,swapT;
+const pickStep=()=>{const mid=innerHeight/2;let best=null,bd=1e9;for(const el of stepEls){const r=el.getBoundingClientRect();const d=r.top>mid?r.top-mid:r.bottom<mid?mid-r.bottom:0;if(d<bd){bd=d;best=el}}
+if(!best||best===curStep)return;curStep=best;stepEls.forEach(x=>x.classList.toggle('on',x===best));clearTimeout(swapT);pin.style.opacity=0;const k=best.dataset.s;swapT=setTimeout(()=>{pin.innerHTML=S[k];pin.style.opacity=1},150)};
+addEventListener('scroll',pickStep,{passive:true});addEventListener('resize',pickStep);pickStep();
 const counted=new WeakSet();
 const count=el=>{if(counted.has(el))return;counted.add(el);const n=+el.dataset.n,t0=performance.now();const f=t=>{const p=Math.min(1,(t-t0)/900);el.textContent=Math.round(n*(1-(1-p)**3));if(p<1)requestAnimationFrame(f)};requestAnimationFrame(f)};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rvObs=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){e.target.classList.add('in');if(!reduce)e.target.querySelectorAll('[data-n]').forEach(count);rvObs.unobserve(e.target)}},{threshold:.15});
 document.querySelectorAll('.rv').forEach(el=>rvObs.observe(el));
 const fl=document.getElementById('float'),nav=document.getElementById('nav');
-const onScroll=()=>{const y=scrollY,h=innerHeight;nav.classList.toggle('solid',y>40);if(reduce)return;const p=Math.min(1,y/h);fl.style.transform=`translateY(${(-p*60).toFixed(1)}px) scale(${(1+p*.18).toFixed(3)}) rotate(${(p*-4).toFixed(2)}deg)`};
+const onScroll=()=>{const y=scrollY,h=innerHeight;nav.classList.toggle('solid',y>40);if(reduce)return;const p=Math.min(1,y/h);fl.style.transform=`translateY(${(p*40).toFixed(1)}px) scale(${(1+p*.06).toFixed(3)}) rotate(${(p*-3).toFixed(2)}deg)`};
 addEventListener('scroll',onScroll,{passive:true});onScroll();
 }
 </script>
