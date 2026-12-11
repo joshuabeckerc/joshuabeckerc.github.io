@@ -69,6 +69,7 @@ position:relative;z-index:0;margin-top:2vh}
 .scr{background:#F3F5F8!important;padding:24px 0 0!important;gap:0!important;-webkit-mask-image:none!important;font-size:0}
 .scr .shot{display:block;width:100%;height:auto;flex:none}
 .scr .tabbar{position:sticky;bottom:0;display:block;width:100%;height:auto;flex:none;margin-top:auto;border-radius:0 0 31px 31px}
+.hero-scr{overflow:hidden!important}.float{will-change:auto!important}
 /* band */
 .band{background:var(--band);color:var(--bandink);padding:96px 0}
 .band h2{font-size:clamp(40px,6vw,72px);max-width:900px}
@@ -271,7 +272,7 @@ const lab=[[8,'8a'],[12,'12p'],[16,'4p'],[20,'8p'],[24,'12a']].map(([h,t])=>`<te
 return `<svg viewBox="0 -2 ${W} ${H+8}" width="100%" style="display:block;margin:6px 0 4px" aria-hidden="true">${band(7.5,9,'#EFEDF3')}${band(9.5,12.5,'#EDE7FD')}${band(14,16,'#FCEFE0')}${band(18,20.5,'#EDE7FD')}<path d="${d} L${W},${H-6} L0,${H-6} Z" fill="#6A47E0" fill-opacity=".10"/><path d="${d}" fill="none" stroke="#6A47E0" stroke-width="2.4" stroke-linecap="round"/><line x1="${X(11).toFixed(1)}" x2="${X(11).toFixed(1)}" y1="2" y2="${H-6}" stroke="#1C1530" stroke-width="1" stroke-dasharray="2 2"/><circle cx="${X(11).toFixed(1)}" cy="${Y(85).toFixed(1)}" r="3.2" fill="#fff" stroke="#6A47E0" stroke-width="2"/>${lab}</svg>`})();
 const mring=(p,c,t)=>`<svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="#EDE7FD" stroke-width="4"/><circle cx="20" cy="20" r="16" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(p*100.5).toFixed(1)} 100.5" transform="rotate(-90 20 20)"/>${t?`<text x="20" y="23.5" text-anchor="middle" font-size="10" font-weight="700" fill="#1C1530" font-family="Outfit,Arial">${t}</text>`:`<path d="M14 20.5l4 4 8-9" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`}</svg>`;
 const S={};for(const k of ['today','food','weight','train','sleep'])S[k]=`<img class="shot" src="screens/${k}.webp" alt="Vitalis ${k} screen" loading="lazy"><img class="tabbar" src="screens/tab-${k}.webp" alt="">`;
-document.getElementById('float').innerHTML=`<div class="phone"><div class="scr">${S.today}</div></div>`;
+document.getElementById('float').innerHTML=`<div class="phone"><div class="scr hero-scr"><img class="shot" src="screens/hero.webp" alt="Vitalis home screen"></div></div>`;
 const cards=[['today','Home','Your whole day on one screen.'],['food','Meal diary','Log a meal in a couple of taps.'],['weight','Weight trend','Milestones and a moving average.'],['train','Up next','Train what has recovered.'],['sleep','Sleep','Sleep debt and a bedtime for tonight.']];
 const track=document.getElementById('track');
 track.innerHTML=cards.map(c=>`<div class="slide"><div class="phone"><div class="scr">${S[c[0]]}</div></div><h3>${c[1]}</h3><p>${c[2]}</p></div>`).join('');
@@ -293,7 +294,7 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rvObs=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){e.target.classList.add('in');if(!reduce)e.target.querySelectorAll('[data-n]').forEach(count);rvObs.unobserve(e.target)}},{threshold:.15});
 document.querySelectorAll('.rv').forEach(el=>rvObs.observe(el));
 const fl=document.getElementById('float'),nav=document.getElementById('nav');
-const onScroll=()=>{const y=scrollY,h=innerHeight;nav.classList.toggle('solid',y>40);if(reduce)return;const p=Math.min(1,y/h);fl.style.transform=`translateY(${(p*40).toFixed(1)}px) scale(${(1+p*.06).toFixed(3)}) rotate(${(p*-3).toFixed(2)}deg)`};
+const onScroll=()=>{const y=scrollY,h=innerHeight;nav.classList.toggle('solid',y>40);if(reduce)return;const p=Math.min(1,y/h);};
 addEventListener('scroll',onScroll,{passive:true});onScroll();
 }
 </script>
