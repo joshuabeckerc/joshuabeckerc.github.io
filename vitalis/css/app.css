@@ -407,3 +407,14 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none
 .supp.on b{text-decoration:line-through;text-decoration-color:var(--accent)}
 .supp:active{transform:scale(.99)}
 .suppPick .opt .tick svg,.supp .sbox svg{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.obStep{display:flex;align-items:center;justify-content:space-between;gap:10px}.obStep .obSignIn{text-transform:none;letter-spacing:0;font-size:14.5px}
+.backW{margin-bottom:12px;background:var(--card);border-radius:16px;box-shadow:var(--shadow)}.btn .chev{width:18px;height:18px;vertical-align:-3px;margin-right:4px}
+/* v0.09 sleep tab (Personal App layout) */
+.gaugeWrap{position:relative;max-width:260px;margin:0 auto}
+.gaugeC{position:absolute;left:0;right:0;top:62px;text-align:center;pointer-events:none}
+.gaugeC .big{font-size:40px;line-height:1}.gaugeC .big small{font-size:18px;font-weight:600}
+.gaugeC .lab{margin-top:4px}
+.sleepNow{margin-top:12px;text-align:left;background:var(--ic4);border-radius:16px;padding:12px;display:flex;align-items:center;gap:12px}
+.planBox{margin-top:12px;text-align:left;background:var(--ic4);border-radius:16px;padding:12px 14px;display:grid;gap:3px;border-left:4px solid var(--accent)}
+.planBox b{font-size:17px;color:var(--ink)}.planBox span{font-size:15px;color:var(--ink);opacity:.85}
+.list .wrow .num{margin-right:6px}
