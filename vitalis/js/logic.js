@@ -268,6 +268,75 @@
   };
 
 
+  // ---- Sleep tab (ported from the Personal App: lib_sleep, lib_circadian, lib_energy) ----
+  // A night belongs to the date it ends on; sessions under 3 h are naps. Debt = need minus time in bed over the
+  // last 14 nights that have data (Rise's public description). Time in bed from taps, not measured sleep.
+  function cmin(hm) { var q = String(hm).split(":"); return +q[0] * 60 + +q[1]; }
+  function eve(m) { return m < 720 ? m + 1440 : m; }
+  function med(a) { var b = a.slice().sort(function (x, y) { return x - y; }), n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; }
+  L.sleepNights = function (rows, tz) {
+    var by = {};
+    (rows || []).forEach(function (r) {
+      if (!r.end_at) return; var st = new Date(r.start_at), en = new Date(r.end_at), m = Math.round((en - st) / 60000);
+      if (isNaN(m) || m < 180 || m > 960) return;
+      var d = L.dateIn(en, tz); if (!by[d] || m > by[d].min) by[d] = { date: d, id: r.id, min: m, start: r.start_at, end: r.end_at, bed: L.clockIn(st, tz), wake: L.clockIn(en, tz) };
+    });
+    return Object.keys(by).sort().reverse().map(function (d) { return by[d]; });
+  };
+  L.sleepDebt = function (rows, tz, today, needH, n) {
+    var from = L.addDays(today, -((n || 14) - 1)), used = L.sleepNights(rows, tz).filter(function (x) { return x.date >= from && x.date <= today; });
+    var need = (L.num(needH) || 8) * 60, debt = 0; used.forEach(function (x) { debt += need - x.min; });
+    var prev = null; if (used.length > 1) { var d2 = 0; used.slice(1).forEach(function (x) { d2 += need - x.min; }); prev = Math.round(Math.max(0, d2) / 6) / 10; }
+    return { debtH: Math.round(Math.max(0, debt) / 6) / 10, prevDebtH: prev, nightsUsed: used.length, needH: need / 60,
+      lastNight: used.length && used[0].date >= L.addDays(today, -1) ? used[0] : null, list: used.slice(0, 14) };
+  };
+  L.usualTimes = function (rows, tz, today, n) {
+    var from = L.addDays(today, -((n || 14) - 1)), ns = L.sleepNights(rows, tz).filter(function (x) { return x.date >= from && x.date <= today; });
+    if (ns.length < 3) return { wake: "08:00", bed: "00:00", nightsUsed: ns.length };
+    return { wake: L.clockFromMins(med(ns.map(function (x) { return cmin(x.wake); }))), bed: L.clockFromMins(med(ns.map(function (x) { return eve(cmin(x.bed)); }))), nightsUsed: ns.length };
+  };
+  // Fixed wake time anchors the body clock; tonight's bedtime steps 30 min earlier from your recent bedtime, never past the target.
+  L.SLEEP_LATENCY_MIN = 20; var STEP = 30;
+  L.sleepPlan = function (rows, tz, today, o) {
+    o = o || {}; var need = L.num(o.needH) || 8, wake = o.wakeTarget || "08:00", wakeMin = cmin(wake);
+    var targetBed = eve(((wakeMin - need * 60 - L.SLEEP_LATENCY_MIN) % 1440 + 1440) % 1440);
+    var ns = L.sleepNights(rows, tz).filter(function (x) { return x.date >= L.addDays(today, -13) && x.date <= today; });
+    var recent = ns.slice(0, 3).map(function (x) { return eve(cmin(x.bed)); }), recentBed = recent.length >= 2 ? med(recent) : null;
+    var tonight = targetBed, gap = recentBed === null ? 0 : recentBed - targetBed, status;
+    if (recentBed === null) status = "start"; else if (gap <= STEP) status = "on track"; else { status = "shifting"; tonight = Math.max(targetBed, recentBed - STEP); }
+    var isFree = function (d) { var w = new Date(d + "T12:00:00Z").getUTCDay(); return w === 0 || w === 6; };
+    var mid = function (x) { return eve(cmin(x.bed)) + x.min / 2; }, avg = function (a, f) { return a.reduce(function (t, x) { return t + f(x); }, 0) / a.length; };
+    var free = ns.filter(function (x) { return isFree(x.date); }), work = ns.filter(function (x) { return !isFree(x.date); }), chrono = null;
+    if (free.length >= 2 && work.length >= 3) {
+      var msf = med(free.map(mid)), msw = med(work.map(mid)), sdf = avg(free, function (x) { return x.min; }), sdw = avg(work, function (x) { return x.min; });
+      var msfsc = sdf > sdw ? msf - (sdf - sdw) / 2 : msf;
+      chrono = { naturalWake: L.clockFromMins(msfsc + need * 30), socialJetlagH: Math.round((msf - msw) / 6) / 10 };
+    }
+    return { wakeTarget: wake, needH: need, targetBed: L.clockFromMins(targetBed), tonightBed: L.clockFromMins(tonight), tonightAsleep: L.clockFromMins(tonight + L.SLEEP_LATENCY_MIN),
+      windDown: L.clockFromMins(tonight - 60), recentBed: recentBed === null ? null : L.clockFromMins(recentBed), status: status,
+      stepsLeft: status === "shifting" ? Math.ceil((gap - STEP) / STEP) : 0, lightBy: L.clockFromMins(wakeMin + 30), chronotype: chrono, nightsUsed: ns.length };
+  };
+  // Energy: two-process model shape. S(h)=1-exp(-h/18.2) sleep pressure, C(h) body-clock wave, E=C-S. Debt lowers height, not timing.
+  function eRaw(h) { return Math.cos(2 * Math.PI * (h - 8) / 24) + 0.6 * Math.cos(4 * Math.PI * (h - 1) / 24) - (1 - Math.exp(-h / 18.2)); }
+  L.energySchedule = function (o) {
+    var wake = cmin(o.wake), bed = cmin(o.bed), need = o.needH || 8, debt = Math.max(0, o.debtH || 0), G = 90, raw = [], lo = Infinity, hi = -Infinity, t;
+    if (bed <= wake) bed += 1440;
+    for (t = wake; t <= bed; t += 15) { var v = eRaw((t - wake) / 60); raw.push({ min: t, v: v }); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    var rg = (hi - lo) || 1, norm = raw.map(function (q) { var e = (q.v - lo) / rg, aw = q.min - wake; if (aw < G) e *= aw / G; return { min: q.min, e: e }; });
+    function span(i) { var a = i, b = i; while (a > 0 && Math.abs(norm[a - 1].e - norm[i].e) <= 0.05) a--; while (b < norm.length - 1 && Math.abs(norm[b + 1].e - norm[i].e) <= 0.05) b++; return [L.clockFromMins(norm[a].min), L.clockFromMins(norm[b].min)]; }
+    var ext = []; for (var i = Math.max(1, Math.ceil(G / 15)); i < norm.length - 1; i++) { var pv = norm[i - 1].e, c = norm[i].e, nx = norm[i + 1].e; if (c > pv && c >= nx) ext.push({ k: "max", i: i }); else if (c < pv && c <= nx) ext.push({ k: "min", i: i }); }
+    var m1 = null, dip = null, m2 = null; ext.forEach(function (x) { if (!m1 && x.k === "max") m1 = x; else if (m1 && !dip && x.k === "min") dip = x; else if (dip && !m2 && x.k === "max") m2 = x; });
+    var sc = Math.max(0.5, 1 - debt / 20);
+    return { curve: norm.map(function (q) { return { m: q.min, e: Math.round(q.e * sc * 1000) / 1000 }; }), wake: L.clockFromMins(wake), groggyUntil: L.clockFromMins(wake + G),
+      morningPeak: m1 ? span(m1.i) : null, afternoonDip: dip ? span(dip.i) : null, eveningPeak: m2 ? span(m2.i) : null };
+  };
+  L.energyZoneAt = function (e, nowHm, windDown) {
+    var n = cmin(nowHm), w = cmin(e.wake), inZ = function (z) { return z && n >= cmin(z[0]) && n <= cmin(z[1]); };
+    if (n >= w && n < cmin(e.groggyUntil)) return "Groggy"; if (inZ(e.morningPeak)) return "Morning peak"; if (inZ(e.afternoonDip)) return "Afternoon dip";
+    if (inZ(e.eveningPeak)) return "Evening peak"; if (windDown && eve(n) >= eve(cmin(windDown))) return "Wind-down"; return "";
+  };
+  L.clockMinus = function (hm, m) { return L.clockFromMins(cmin(hm) - m); };
+
   // ---- Recovery (ported from the Personal App): each muscle group needs ~48 h after hard sets (core 36 h).
   L.MUSCLES = ["chest", "back", "shoulders", "biceps", "triceps", "legs", "core"];
   L.MUSCLE_LABEL = { chest: "Chest", back: "Back", shoulders: "Shoulders", biceps: "Biceps", triceps: "Triceps", legs: "Legs", core: "Core" };
