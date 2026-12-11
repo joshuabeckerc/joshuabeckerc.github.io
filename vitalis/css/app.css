@@ -58,7 +58,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .mid{font-weight:700;font-size:24px;line-height:1.15;letter-spacing:-.02em}
 .row{display:flex;align-items:center;gap:12px}
 .sp{justify-content:space-between}
-.grow{flex:1 1 auto}
+.grow{flex:1 1 auto;min-width:0}
 .t1{font-weight:600;color:var(--ink)}
 .t2{font-size:14.5px;color:var(--mute)}
 .muted{color:var(--mute)}
@@ -320,7 +320,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none
 .rh{font-size:14px;font-variant-numeric:tabular-nums}.ringWrap .rok svg{transform:none;width:22px;height:22px;fill:none;stroke:var(--good);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .wrow{all:unset;display:flex;align-items:center;gap:12px;cursor:pointer;width:100%;box-sizing:border-box;padding:6px 0}
 .wsub{font-size:14.5px;color:var(--mute)}
-.spill{font-size:13px;font-weight:700;border-radius:999px;padding:5px 10px;white-space:nowrap}
+.spill{font-size:13px;font-weight:700;border-radius:999px;padding:5px 10px;white-space:nowrap;flex:none}
 .spill.ready{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
 .spill.partly{background:color-mix(in srgb,var(--warm) 18%,transparent);color:var(--warm)}
 .spill.recovering{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
