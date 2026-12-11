@@ -95,7 +95,7 @@
     };
     var res = await Promise.all(TABLES.map(function (n) { return q[n].limit(5000); }));
     res.forEach(function (r, i) { if (r.error && !SOFT[TABLES[i]]) throw r.error; });
-    S.profile = prof.data;
+    S.profile = prof.data; S.loaded = true;
     TABLES.forEach(function (n, i) { S.rows[n] = res[i].data || []; });
     outbox().forEach(applyLocal); // unsynced local changes stay visible
     saveCache();
@@ -159,6 +159,7 @@
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     chevD: '<path d="M6 9l6 6 6-6"/>',
     chevR: '<path d="M9 6l6 6-6 6"/>',
+    chevL: '<path d="M15 6l-6 6 6 6"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
     run: '<circle cx="14" cy="4.5" r="2"/><path d="M7 21l3-6 3 2v4M6 12l3-3 4 1 2 3h3M10 9l-1 5"/>'
   };
@@ -307,7 +308,7 @@
     }
     var total = steps.length - 1, h = '<div class="ob"><div class="obTop"><button class="obBackBtn" data-act="obBack" aria-label="Back">‹</button>' +
       '<div class="obseg">' + steps.slice(1).map(function (x, j) { return '<i class="' + (j < i ? "on" : "") + '"></i>'; }).join("") + "</div></div>" +
-      '<div class="obStep">Step ' + i + " of " + total + "</div>";
+      '<div class="obStep">Step ' + i + " of " + total + (S.user ? "" : '<button class="link obSignIn" data-act="authMode" data-v="in">Sign in instead</button>') + "</div>";
     var q = "", sub = "", body = "";
     if (step === "name") { q = "What should we call you?"; body = obInput("display_name", "First name is fine", a, 'autocomplete="given-name" required'); }
     else if (step === "sex") { q = "What sex should we use for the calorie math?"; 
@@ -625,52 +626,102 @@
   }
 
   function vSleep() {
-    var p = S.profile, open = openSleep(), need = L.num(p.sleep_need_h) || 8, t = today();
-    var days = L.sleepByDay(S.rows.sleep_log, tz()), last14 = days.filter(function (d) { return d.date > L.addDays(t, -14); });
-    var debt = L.sleepPatterns(S.rows.sleep_log, tz(), need, t).debt; if (debt === undefined) debt = null; var avg7 = L.average(days.filter(function (d) { return d.date > L.addDays(t, -7); }).map(function (d) { return d.hours; }));
-    var lastS = S.rows.sleep_log.filter(function (s) { return s.end_at; }).sort(function (a, b) { return a.end_at < b.end_at ? 1 : -1; })[0];
-    var h = header("Sleep", '<span class="chip">' + esc(L.dayLabel(L.addDays(t, -13)).replace(/^\w+, /, "")) + " – " + esc(L.dayLabel(t).replace(/^\w+, /, "")) + "</span>") + bodySeg("sleep");
-    h += '<div class="sheet center">';
+    var p = S.profile, open = openSleep(), need = L.num(p.sleep_need_h) || 8, t = today(), Z = tz(), now = L.clockIn(new Date(), Z);
+    var sd = L.sleepDebt(S.rows.sleep_log, Z, t, need, 14), usual = L.usualTimes(S.rows.sleep_log, Z, t, 14);
+    var pl = L.sleepPlan(S.rows.sleep_log, Z, t, { wakeTarget: usual.wake, needH: need });
+    var wake = sd.lastNight && sd.lastNight.date === t ? sd.lastNight.wake : usual.wake;
+    var en = L.energySchedule({ wake: wake, bed: pl.tonightAsleep, needH: need, debtH: sd.debtH }), zone = L.energyZoneAt(en, now, pl.windDown);
+    var delta = sd.prevDebtH === null ? null : Math.round((sd.debtH - sd.prevDebtH) * 10) / 10;
+    var h = header("Sleep", '<span class="chip">' + esc(L.dayLabel(t)) + "</span>") + bodySeg("sleep");
+    // Debt gauge
+    h += '<div class="sheet center"><div class="gaugeWrap">' + ecBox("ecDebt", 170, debtSpec(sd.debtH, Math.max(14, Math.ceil(sd.debtH)))) +
+      '<div class="gaugeC"><div class="big">' + (sd.nightsUsed ? fmt(sd.debtH, 1) : "–") + '<small> hrs</small></div><div class="lab">sleep debt</div></div></div>' +
+      '<div class="facts"><div class="fact"><span>' + (delta === null ? "Nights logged" : "Since yesterday") + "</span><b>" + (delta === null ? sd.nightsUsed : (delta > 0 ? "+" : delta < 0 ? "−" : "") + fmt(Math.abs(delta), 1) + " hrs") + "</b></div>" +
+      '<div class="fact"><span>Need</span><b>' + fmt(need) + " hrs a night</b></div></div>";
     if (open) {
       var hrs = (Date.now() - new Date(open.start_at)) / 3600000;
-      h += ring(Math.min(1, hrs / need), 168, 9, "var(--sleep)", '<div class="big" style="font-size:36px">' + L.fmtHours(hrs) + '</div><div class="t2">asleep since ' + esc(timeLabel(open.start_at)) + "</div>") +
-        '<button class="btn fill wide" style="margin-top:8px" data-act="wake">I\'m awake</button><button class="btn ghost" data-act="del" data-t="sleep_log" data-id="' + open.id + '">Cancel</button>';
-    } else {
-      h += ring(debt === null ? 0 : Math.min(1, debt / 10), 168, 9, "var(--sleep)", '<div class="big" style="font-size:38px">' + (debt === null ? "–" : fmt(debt, 1)) + '<small>hrs</small></div><div class="t2">sleep debt</div>') +
-        '<div class="row sp t2" style="margin:4px 0 12px"><span>need ' + fmt(need) + " h a night</span><span>" + (avg7 !== null ? "7-night avg " + L.fmtHours(avg7) : "") + "</span></div>" +
-        (lastS ? '<div class="row" style="text-align:left;border-top:1px solid var(--line);padding-top:12px">' + icon("moon", "c4") + '<div class="grow"><div class="t1">' + L.fmtHours(L.sleepHours(lastS)) + ' in bed</div><div class="t2">' + esc(prettyDate(L.dateIn(new Date(lastS.end_at), tz()))) + " · " + esc(timeLabel(lastS.start_at)) + " – " + esc(timeLabel(lastS.end_at)) + "</div></div></div>" : "") +
-        '<button class="btn fill wide" style="margin-top:14px" data-act="sleepStart">Start sleep</button>';
+      h += '<div class="row sleepNow">' + icon("moon", "c4") + '<div class="grow"><div class="t1">Asleep since ' + esc(timeLabel(open.start_at)) + '</div><div class="wsub">' + L.fmtHours(hrs) + ' so far</div></div><button class="btn fill" data-act="wake">I\'m awake</button></div>' +
+        '<button class="btn ghost" data-act="del" data-t="sleep_log" data-id="' + open.id + '">Cancel</button>';
+    } else if (sd.lastNight) {
+      h += '<button class="row wrow sleepNow" data-act="editSleep" data-id="' + esc(sd.lastNight.id) + '">' + icon("moon", "c4") + '<div class="grow"><div class="t1">' + L.fmtHours(sd.lastNight.min / 60) + ' in bed</div><div class="wsub">Last night · ' + clock12(sd.lastNight.bed) + " – " + clock12(sd.lastNight.wake) + "</div></div>" + svg("chevR", "chev") + "</button>";
     }
-    h += "</div>";
-    var pt = L.sleepPatterns(S.rows.sleep_log, tz(), need, t);
-    h += '<div class="sheet"><div class="cardHead"><h3>Your patterns</h3></div>';
-    if (!pt.ready) h += '<div class="empty">Log ' + (5 - pt.nights) + " more night" + (5 - pt.nights === 1 ? "" : "s") + " and Vitalis will learn your rhythm: your usual bedtime, how regular it is, and when to go to bed tonight.</div>";
-    else {
-      var wkDiff = pt.weekday !== null && pt.weekend !== null ? pt.weekend - pt.weekday : null;
-      h += '<div class="row" style="background:var(--soft);border-radius:16px;padding:12px;margin-bottom:6px">' + icon("moon", "c4") + '<div class="grow"><div class="t2">Tonight, aim for bed by</div><div class="bigTime">' + esc(clock12(pt.suggestBed)) + '</div><div class="t2">Wind down at ' + esc(clock12(pt.windDown)) + (pt.extraMin ? " · +" + pt.extraMin + " min for debt" : "") + '</div></div></div>' +
-        '<div class="list">' +
-        '<div class="row sp"><span class="t2">Usual bedtime</span><span class="t1 num">' + esc(clock12(pt.bedtime)) + "</span></div>" +
-        '<div class="row sp"><span class="t2">Usual wake time</span><span class="t1 num">' + esc(clock12(pt.wake)) + "</span></div>" +
-        '<div class="row sp"><span class="t2">Bedtime regularity</span><span class="t1">' + (pt.bedSpread === null ? "–" : "±" + pt.bedSpread + " min, " + pt.consistency) + "</span></div>" +
-        '<div class="row sp"><span class="t2">Average night</span><span class="t1 num">' + L.fmtHours(pt.avg) + "</span></div>" +
-        (wkDiff !== null ? '<div class="row sp"><span class="t2">Weekdays / weekends</span><span class="t1 num">' + L.fmtHours(pt.weekday) + " / " + L.fmtHours(pt.weekend) + "</span></div>" : "") +
-        "</div>" + (wkDiff !== null && wkDiff > 0.75 ? '<div class="hint" style="margin-top:8px">You sleep ' + L.fmtHours(wkDiff) + " more on weekends. That usually means you're short during the week.</div>" : pt.bedSpread > 60 ? '<div class="hint" style="margin-top:8px">A steadier bedtime is the quickest way to feel more rested.</div>' : "");
-    }
-    h += "</div>";
-    h += '<div class="sheet"><div class="cardHead"><h3>Last 2 weeks</h3></div>' + barChart(last14, need) + "</div>";
-    h += '<details class="sheet"><summary class="row sp"><h3>Add a night by hand</h3>' + svg("chevD", "chev") + '</summary><form class="f" data-form="sleepManual" style="margin-top:12px"><div class="f2"><label class="fl">Fell asleep<input name="start" type="datetime-local" required></label><label class="fl">Woke up<input name="end" type="datetime-local" required></label></div><button class="btn fill wide" type="submit">Save</button></form></details>';
-    var list = S.rows.sleep_log.filter(function (s) { return s.end_at; }).sort(function (a, b) { return a.start_at < b.start_at ? 1 : -1; }).slice(0, 14);
-    h += '<details class="sheet"><summary class="row sp"><h3>Recent nights</h3>' + svg("chevD", "chev") + '</summary><div class="list" style="margin-top:10px">' + (list.length ? list.map(function (s) {
-      return '<div class="row sp"><div><div class="t1 num">' + L.fmtHours(L.sleepHours(s)) + '</div><div class="t2">' + esc(L.dayLabel(L.dateIn(new Date(s.end_at), tz()))) + " · " + esc(timeLabel(s.start_at)) + " – " + esc(timeLabel(s.end_at)) + '</div></div><button class="x" data-act="del" data-t="sleep_log" data-id="' + s.id + '" aria-label="Delete">×</button></div>';
-    }).join("") : '<div class="empty">Tap Start sleep at bedtime and I\'m awake in the morning.</div>') + "</div></details>";
+    // Tonight's plan
+    if (pl.status === "shifting") h += '<div class="planBox"><b>Tonight: in bed by ' + clock12(pl.tonightBed) + "</b><span>Goal " + clock12(pl.targetBed) + " · wake " + clock12(pl.wakeTarget) + " every day" + (pl.stepsLeft ? " · " + pl.stepsLeft + " more night" + (pl.stepsLeft === 1 ? "" : "s") + " of moving earlier" : "") + "</span><span>Get outside light by " + clock12(pl.lightBy) + "</span>";
+    else h += '<div class="planBox"><b>In bed by ' + clock12(pl.tonightBed) + "</b><span>Wake " + clock12(pl.wakeTarget) + (pl.status === "on track" ? " · on track" : pl.status === "start" ? " · log a few nights to tune this" : "") + "</span>";
+    if (pl.chronotype) h += "<span>Your natural wake ≈ " + clock12(pl.chronotype.naturalWake) + (pl.chronotype.socialJetlagH ? " · weekend shift " + fmt(pl.chronotype.socialJetlagH, 1) + " h" : "") + "</span>";
+    h += "</div>" + (open ? "" : '<button class="btn fill wide" style="margin-top:14px" data-act="sleepStart">Start sleep</button>') + "</div>";
+    // Energy today
+    h += '<div class="sheet"><div class="cardHead"><h3>Energy today</h3>' + (zone ? '<span class="chip on">Now: ' + esc(zone) + "</span>" : "") + "</div>" +
+      ecBox("ecEnergy", 210, energySpec(en, now, pl), "") +
+      '<div class="hint">An estimate from the two-process sleep model (sleep pressure + body clock), using your last ' + usual.nightsUsed + " nights. Sleep debt changes how strong the peaks and dips feel, not when they happen.</div></div>";
+    // Habits
+    var habits = [["Avoid caffeine", "after " + clock12(L.clockMinus(pl.tonightBed, 600)), "cup", "c1"], ["Last big meal", "by " + clock12(L.clockMinus(pl.tonightBed, 180)), "plate", "c1"],
+      ["Wind down", "from " + clock12(pl.windDown), "moon", "c4"], ["Sleep window", clock12(pl.tonightBed) + " – " + clock12(pl.tonightAsleep), "moon", "c4"]];
+    h += '<div class="sheet"><div class="cardHead"><h3>Habits for today</h3></div><div class="facts">' + habits.map(function (x) { return '<div class="fact"><span>' + x[0] + "</span><b>" + x[1] + "</b></div>"; }).join("") + "</div></div>";
+    // Nights
+    if (sd.list.length) {
+      h += '<div class="sheet"><div class="cardHead"><h3>Last ' + sd.list.length + " nights</h3></div>" + ecBox("ecNights", 170, nightsSpec(sd.list, need), barChart(L.sleepByDay(S.rows.sleep_log, Z).filter(function (d) { return d.date > L.addDays(t, -14); }), need)) +
+        '<div class="list">' + sd.list.slice(0, 7).map(function (x) {
+          return '<button class="row wrow" data-act="editSleep" data-id="' + esc(x.id) + '"><div class="grow"><div class="t1">' + esc(L.dayLabel(x.date)) + '</div><div class="wsub">' + clock12(x.bed) + " – " + clock12(x.wake) + '</div></div><b class="num">' + L.fmtHours(x.min / 60) + "</b>" + svg("chevR", "chev") + "</button>";
+        }).join("") + "</div></div>";
+    } else h += '<div class="sheet"><div class="empty">Tap Start sleep at bedtime and I\'m awake in the morning. Your nights show up here.</div></div>';
+    h += '<button class="btn ghost wide" data-act="editSleep">+ Add a night by hand</button>';
     return h;
+  }
+  function sleepModal(id) {
+    var r = id ? S.rows.sleep_log.filter(function (x) { return x.id === id; })[0] : null, Z = tz();
+    var loc = function (iso) { var d = new Date(iso); return L.dateIn(d, Z) + "T" + L.clockIn(d, Z); };
+    openModal('<form class="f" data-form="sleepManual">' + (r ? '<input type="hidden" name="id" value="' + esc(r.id) + '">' : "") + "<h3>" + (r ? "Edit night" : "Add a night") + '</h3><div class="f2"><label class="fl">In bed<input name="start" type="datetime-local" required value="' + (r ? loc(r.start_at) : "") + '"></label><label class="fl">Woke up<input name="end" type="datetime-local" required value="' + (r && r.end_at ? loc(r.end_at) : "") + '"></label></div><button class="btn fill wide" type="submit">Save</button>' +
+      (r ? '<button class="btn ghost wide danger" type="button" data-act="del" data-t="sleep_log" data-id="' + esc(r.id) + '">Delete this night</button>' : "") + "</form>");
+  }
+  function debtSpec(v, max) {
+    return function () { var acc = cssv("--accent"), tr = cssv("--line");
+      return { series: [{ type: "gauge", startAngle: 205, endAngle: -25, min: 0, max: max, radius: "96%", center: ["50%", "60%"], pointer: { show: false },
+        progress: { show: true, roundCap: true, width: 16, itemStyle: { color: acc } }, axisLine: { roundCap: true, lineStyle: { width: 16, color: [[1, tr]] } },
+        splitLine: { show: false }, axisTick: { show: false }, axisLabel: { show: false }, detail: { show: false }, data: [{ value: Math.max(0.05, Math.min(v, max)) }] }] }; };
+  }
+  function energySpec(e, now, pl) {
+    return function () {
+      var hrs = function (hm, base) { var q = hm.split(":"), x = +q[0] + +q[1] / 60; if (base !== undefined && x < base - 2) x += 24; return x; };
+      var w = hrs(e.wake), data = e.curve.map(function (q) { return [q.m / 60, q.e]; }), mx = Math.max.apply(null, data.map(function (d) { return d[1]; })) || 1;
+      data = data.map(function (d) { return [d[0], Math.round(d[1] / mx * 1000) / 1000]; });
+      var acc = cssv("--accent"), mute = cssv("--mute"), warm = cssv("--protein"), font = "Outfit, system-ui, sans-serif";
+      var zones = [["Groggy", w, hrs(e.groggyUntil, w), "rgba(120,130,150,.14)"]];
+      if (e.morningPeak) zones.push(["Peak", hrs(e.morningPeak[0], w), hrs(e.morningPeak[1], w), "rgba(232,131,58,.18)"]);
+      if (e.afternoonDip) zones.push(["Dip", hrs(e.afternoonDip[0], w), hrs(e.afternoonDip[1], w), "rgba(36,87,214,.14)"]);
+      if (e.eveningPeak) zones.push(["Peak", hrs(e.eveningPeak[0], w), hrs(e.eveningPeak[1], w), "rgba(232,131,58,.18)"]);
+      zones.push(["Sleep", hrs(pl.tonightBed, w), hrs(pl.tonightAsleep, w) + 0.5, "rgba(91,71,214,.18)"]);
+      zones = zones.filter(function (z) { return z[2] - z[1] >= 0.66; });
+      zones.forEach(function (z, i) { z.show = true; if (i && (z[1] + z[2]) / 2 - (zones[i - 1][1] + zones[i - 1][2]) / 2 < 1.9 && zones[i - 1].show) { if (zones[i - 1][0] === "Groggy") zones[i - 1].show = false; else z.show = false; } });
+      var nx = hrs(now, w), lo = Math.floor(w), hi = Math.ceil(Math.max(data[data.length - 1][0], zones[zones.length - 1][2]) + 0.5), ny = 0;
+      data.forEach(function (d) { if (Math.abs(d[0] - nx) < 0.13) ny = d[1]; });
+      var hl = function (x) { var q = Math.floor(x + 1e-6) % 24; return (q % 12 || 12) + (q < 12 ? " AM" : " PM"); }, ticks = []; for (var tk = Math.ceil(lo / 4) * 4; tk <= hi; tk += 4) ticks.push(tk);
+      var inRange = nx >= lo && nx <= hi;
+      return { animationDuration: 600, grid: { left: 40, right: 12, top: 24, bottom: 26 },
+        xAxis: { type: "value", min: lo, max: hi, axisLine: { lineStyle: { color: cssv("--line") } }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { color: mute, fontFamily: font, customValues: ticks, formatter: hl } },
+        yAxis: { min: 0, max: 1, interval: 0.5, splitLine: { lineStyle: { color: cssv("--line") } }, axisLabel: { color: mute, fontFamily: font, formatter: function (v) { return v >= 0.99 ? "High" : v > 0.4 && v < 0.6 ? "Med" : v <= 0.01 ? "Low" : ""; } } },
+        series: [{ type: "line", data: data, smooth: true, symbol: "none", lineStyle: { width: 3, color: acc }, areaStyle: { color: acc, opacity: 0.12 },
+          markArea: { silent: true, label: { position: "top", color: mute, fontFamily: font, fontSize: 11, distance: 4 }, data: zones.map(function (z) { return [{ name: z[0], xAxis: z[1], itemStyle: { color: z[3] }, label: { show: z.show } }, { xAxis: z[2] }]; }) },
+          markLine: inRange ? { silent: true, symbol: "none", lineStyle: { color: warm, width: 2, type: "solid" }, label: { show: false }, data: [{ xAxis: nx }] } : undefined,
+          markPoint: inRange ? { symbol: "circle", symbolSize: 12, itemStyle: { color: warm, borderColor: cssv("--card"), borderWidth: 2 }, label: { show: false }, data: [{ coord: [nx, ny] }] } : undefined }] };
+    };
+  }
+  function nightsSpec(list, need) {
+    return function () {
+      var l = list.slice().reverse(), acc = cssv("--accent"), warm = cssv("--protein"), mute = cssv("--mute"), font = "Outfit, system-ui, sans-serif";
+      return { animationDuration: 500, grid: { left: 34, right: 8, top: 16, bottom: 24 },
+        xAxis: { type: "category", data: l.map(function (x) { return ecMdy(ecTs(x.date)); }), axisTick: { show: false }, axisLine: { lineStyle: { color: cssv("--line") } }, axisLabel: { color: mute, fontFamily: font, hideOverlap: true } },
+        yAxis: { min: 0, max: 10, interval: 2.5, splitLine: { lineStyle: { color: cssv("--line") } }, axisLabel: { color: mute, fontFamily: font, formatter: function (v) { return v % 5 === 0 ? v + "h" : ""; } } },
+        series: [{ type: "bar", data: l.map(function (x) { return Math.round(x.min / 6) / 10; }), barWidth: "55%", itemStyle: { color: function (q) { return q.value >= need ? acc : warm; }, borderRadius: [4, 4, 0, 0] },
+          markLine: { silent: true, symbol: "none", lineStyle: { color: cssv("--good"), type: "dashed" }, label: { formatter: "need " + need + "h", color: cssv("--good"), fontFamily: font, fontSize: 11, position: "insideEndTop" }, data: [{ yAxis: need }] } }] };
+    };
   }
 
   function currentWorkout() {
     var t = today(), st = setsOn(t);
-    if (st.length) return st[0].workout;
     var saved = JSON.parse(localStorage.getItem(k("workout")) || "null");
-    return saved && saved.date === t ? saved.name : null;
+    if (saved && saved.date === t) return saved.name;
+    return st.length ? st[st.length - 1].workout : null;
   }
   function exercisesFor(name) {
     var t = today(), list = (L.TEMPLATES[name] || []).slice();
@@ -685,7 +736,8 @@
   }
   function vTrain() {
     var t = today(), w = currentWorkout(), h = header("Train", '<span class="chip">' + esc(L.dayLabel(t)) + "</span>");
-    if (!w) {
+    if (!w || S.trainPick) {
+      if (w) h += '<button class="row wrow backW" data-act="pickW" data-v="0">' + svg("chevL", "chev") + '<div class="grow"><div class="t1">Back to ' + esc(w) + '</div><div class="wsub">' + setsOn(t).length + " sets logged today</div></div></button>";
       var rs = L.recommendSplit(S.rows.sets, S.rows.cardio, Date.now()), pick = rs.splits.filter(function (x) { return x.name === rs.pick; })[0];
       var when = function (d) { if (!d) return "Not yet"; var n = L.dayNumber(t) - L.dayNumber(d); return n === 0 ? "Today" : n === 1 ? "Yesterday" : n < 7 ? n + " days ago" : L.dayLabel(d); };
       var musc = function (ms) { return ms.map(function (m) { return L.MUSCLE_LABEL[m]; }).join(", "); };
@@ -706,7 +758,7 @@
     } else {
       var all = S.rows.sets, todays = setsOn(t);
       h += '<div class="sheet"><div class="row sp"><div><div class="lab">Today</div><div class="mid">' + esc(w) + '</div></div><div class="right"><div class="t1 num">' + todays.length + ' sets</div><div class="t2 num">' + fmt(L.volume(todays), 0) + " lb volume</div></div></div>" +
-        (todays.length ? "" : '<button class="link" style="margin-top:8px" data-act="endW">Change workout</button>') + "</div>";
+        '<button class="btn ghost wide" style="margin-top:10px" data-act="pickW" data-v="1">' + svg("chevL", "chev") + " All workouts</button></div>";
       exercisesFor(w).forEach(function (ex) {
         var mine = todays.filter(function (s) { return s.exercise === ex; }).sort(function (a, b) { return a.set_no - b.set_no; });
         var last = L.lastTime(all, ex, t), prevLb = mine.length ? mine[mine.length - 1].lb : (last ? (all.filter(function (s) { return s.exercise === ex && s.date === last.date; })[0] || {}).lb : "");
@@ -874,10 +926,15 @@
   }
 
   // ---------- render ----------
+  function vLoading() {
+    return '<div class="ob welcome"><img class="logo" src="icon.svg" alt=""><h1>' + (S.loadErr ? "Can't reach your account" : "Loading your data…") + "</h1>" +
+      (S.loadErr ? "<p>" + esc(S.loadErr) + '</p><button class="btn fill wide" data-act="retryLoad">Try again</button><button class="btn ghost wide" data-act="signOut">Sign out</button>' : "") + "</div>";
+  }
   function route() { return (location.hash.replace(/^#\/?/, "") || "home").split("?")[0]; }
   function render() {
     var views = { home: vHome, food: vFood, "food/add": vFoodAdd, weight: vWeight, logbook: vLogbook, report: vReport, sleep: vSleep, train: vTrain, settings: vSettings };
     if (!S.user) { $tabs.hidden = true; $app.className = "app noTabs"; $app.innerHTML = S.authMode === "in" ? vAuth() : vOnboard(); return; }
+    if ((!S.profile || !S.profile.onboarded_at) && !S.loaded) { $tabs.hidden = true; $app.className = "app noTabs"; $app.innerHTML = vLoading(); return; }
     if (!S.profile || !S.profile.onboarded_at) { $tabs.hidden = true; $app.className = "app noTabs"; $app.innerHTML = vOnboard(); return; }
     var r = views[route()] ? route() : "home";
     $app.className = "app"; $tabs.hidden = false; renderTabs(r);
@@ -978,6 +1035,7 @@
   function logDate() { return S.foodDate || today(); }
   function logMeal() { return route() === "food/add" ? S.addMeal : mealNow(); }
   var ACT = {
+    retryLoad: function () { S.loadErr = null; render(); refresh().then(function () { if (!S.loaded && !S.loadErr) S.loadErr = "Check your connection and try again."; render(); }); },
     authMode: function (el) { S.authMode = el.dataset.v || (S.authMode === "in" ? "welcome" : "in"); render(); },
     wRange: function (el) { S.wRange = el.dataset.v; render(); },
     scan: function () { startScan(); },
@@ -1030,7 +1088,9 @@
     lbMore: function () { S.lbN = (S.lbN || 120) + 120; render(); },
     goAdd: function () { closeModal(); location.hash = "#/food/add?meal=" + mealNow(); },
     goTrain: function () { closeModal(); location.hash = "#/train"; },
-    startW: function (el) { localStorage.setItem(k("workout"), JSON.stringify({ date: today(), name: el.dataset.v })); render(); },
+    editSleep: function (el) { sleepModal(el.dataset.id); },
+    pickW: function (el) { S.trainPick = el.dataset.v === "1"; render(); window.scrollTo(0, 0); },
+    startW: function (el) { S.trainPick = false; localStorage.setItem(k("workout"), JSON.stringify({ date: today(), name: el.dataset.v })); render(); window.scrollTo(0, 0); },
     endW: function () { localStorage.removeItem(k("workout")); render(); },
     skipEx: function (el) {
       var t = today(), ex = el.dataset.ex;
@@ -1138,9 +1198,9 @@
       a.display_name = val(fd, "name") || a.display_name; obSave();
       err.textContent = ""; btn.disabled = true;
       try {
-        localStorage.setItem("steady:pending", JSON.stringify(a));
+        localStorage.setItem("steady:pending", JSON.stringify(Object.assign({}, a, { email: String(val(fd, "email") || "").trim().toLowerCase() })));
         var res = await sb.auth.signUp({ email: val(fd, "email"), password: val(fd, "password") });
-        if (res.error) throw res.error;
+        if (res.error) { localStorage.removeItem("steady:pending"); throw res.error; }
         if (res.data.user && res.data.user.identities && res.data.user.identities.length === 0) { localStorage.removeItem("steady:pending"); throw new Error("That email already has an account. Sign in instead."); }
         if (!res.data.session) { err.className = "hint"; err.textContent = "Check your email to confirm your account, then sign in. Your plan is saved."; }
       } catch (e) { err.className = "err"; err.textContent = e.message || String(e); }
@@ -1188,9 +1248,10 @@
     },
     sleepManual: function (f, fd) {
       var s = new Date(val(fd, "start")), e = new Date(val(fd, "end"));
-      var row = { start_at: s.toISOString(), end_at: e.toISOString() };
+      var row = { start_at: s.toISOString(), end_at: e.toISOString() }, id = val(fd, "id"); if (id) row.id = id;
       if (!(e > s) || L.sleepHours(row) === null) { toast("Wake time must be after sleep time, within 24 hours", true); return; }
-      put("sleep_log", row); toast("Saved " + L.fmtHours(L.sleepHours(row))); render();
+      if (e > new Date(Date.now() + 5 * 60000)) { toast("Wake time is in the future", true); return; }
+      put("sleep_log", row); closeModal(); toast("Saved " + L.fmtHours(L.sleepHours(row))); render();
     },
     settings: function (f, fd) {
       var tzv = val(fd, "timezone"); try { new Intl.DateTimeFormat("en-US", { timeZone: tzv }); } catch (e) { toast("Unknown time zone", true); return; }
@@ -1207,14 +1268,16 @@
   // ---------- boot ----------
   async function setUser(user) {
     if ((S.user && user && S.user.id === user.id) || (!S.user && !user && S.booted)) return;
-    S.user = user || null; S.profile = null; if (user) localStorage.setItem("steady:seen", "1"); TABLES.forEach(function (t) { S.rows[t] = []; });
+    S.user = user || null; S.profile = null; S.loaded = false; S.loadErr = null; if (user) localStorage.setItem("steady:seen", "1");
+    if (!user && localStorage.getItem("steady:seen")) S.authMode = "in"; TABLES.forEach(function (t) { S.rows[t] = []; });
     if (!S.user) { render(); return; }
-    loadCache();
+    loadCache(); if (S.profile && S.profile.onboarded_at) S.loaded = true;
     var pend = null; try { pend = JSON.parse(localStorage.getItem("steady:pending") || "null"); } catch (e) {}
+    if (pend && pend.email && pend.email !== (user.email || "").toLowerCase()) { localStorage.removeItem("steady:pending"); pend = null; }
     if (pend) { finishOnboard(pend); location.hash = "#/home"; }
     render();
     try { await flush(); await loadServer(); }
-    catch (e) { if (!isTransient(e)) toast("Couldn't load your data: " + e.message, true); }
+    catch (e) { S.loadErr = isTransient(e) ? "Check your connection and try again." : e.message; if (!isTransient(e)) toast("Couldn't load your data: " + e.message, true); }
     render();
   }
   sb.auth.onAuthStateChange(function (ev, session) { setTimeout(function () { setUser(session ? session.user : null); }, 0); });
